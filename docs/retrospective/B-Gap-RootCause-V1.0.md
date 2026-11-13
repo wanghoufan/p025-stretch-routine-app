@@ -1,6 +1,6 @@
 # B 路报告｜P025 拉伸语音播报 App｜需求差距与返工根因分析 V1.0
 
-- 复盘对象：`/Users/zzymima0000/Developer/coding/1.Active/025-ing-拉伸语音播报 app`（symlink → `/Volumes/项目归档/025-ing-拉伸语音播报 app`）
+- 复盘对象：`<工作区>/025-ing-拉伸语音播报 app`（symlink → `/Volumes/项目归档/025-ing-拉伸语音播报 app`）
 - 项目身份：P025 / slug `stretch-routine-app` / GitHub `wanghoufan/p025-stretch-routine-app`（public）/ `1.Active` 在研
 - 取证范围：全部 37 个 commit（`git log --all`）、docs/ 全量 83 个 md、README（含两份旧版备份）、HANDOFF、SDD 开发包、releases/、src/+modules/ 164 个源码文件；只读，未改任何项目文件
 - 证据标记：**D** = 路径/hash/行可复核；**I** = 推断（附理由）；不足处标「未证实」
@@ -157,7 +157,7 @@
 **弱的（I/未证实）**：
 - 无「首次发布用户签收」正式记录（治理体系要求存在，仓内未见签收文档）——未证实。
 - 09-24「三台真机装机」「真机验收通过」均为开发侧自述，无设备截图/录屏随 QA 报告存档（v1.1.0 APK 已被 v1.2.0 覆盖丢失，D：releases/ 仅一个文件）。
-- android-v1-silent-install 的截图指向 `/Users/.../Downloads/stretch-apk/shots/`（仓外，未核实现存）——D 路径存在、文件存在性未证实。
+- android-v1-silent-install 的截图指向 `~/Downloads/stretch-apk/shots/`（仓外，未核实现存）——D 路径存在、文件存在性未证实。
 
 ---
 

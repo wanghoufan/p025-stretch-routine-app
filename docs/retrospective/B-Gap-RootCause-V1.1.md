@@ -1,6 +1,6 @@
 # B 路报告｜P025 拉伸语音播报 App｜需求差距与返工根因分析 V1.1（第二轮交叉修订）
 
-- 项目：`/Users/zzymima0000/Developer/coding/1.Active/025-ing-拉伸语音播报 app`（37 commit）
+- 项目：`<工作区>/025-ing-拉伸语音播报 app`（37 commit）
 - 本轮输入：A 路 `A-Day1-Reconstruction-V1.0.md`（567 行，本轮首次读取）＋ 本报告作者第一轮 `B-Gap-RootCause-V1.0.md`
 - Git 基线：HEAD `8f8e43e`（2026-10-28），只读取证，未改任何项目文件、未建分支、未 commit/push
 - 证据标记：**D** = 路径/hash/行/diff 可复核；**I** = 推断（附理由）；不足处标「未证实」

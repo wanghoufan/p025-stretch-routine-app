@@ -143,7 +143,7 @@
 ## 9. 复现命令（全部只读）
 
 ```bash
-cd "/Users/zzymima0000/Developer/coding/1.Active/025-ing-拉伸语音播报 app"
+cd "<工作区>/025-ing-拉伸语音播报 app"
 
 # 规模
 git rev-list --count HEAD

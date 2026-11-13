@@ -1,6 +1,6 @@
 # A 路 · Day 1 重构叙事（V1.1，第二轮交叉核验）
 
-- 项目：`/Users/zzymima0000/Developer/coding/1.Active/025-ing-拉伸语音播报 app`（37 提交，HEAD `8f8e43e`，2026-10-28 22:24）
+- 项目：`<工作区>/025-ing-拉伸语音播报 app`（37 提交，HEAD `8f8e43e`，2026-10-28 22:24）
 - 本轮输入：本项目 `docs/retrospective/B-Gap-RootCause-V1.0.md`（22,435 B）与 `B-Gap-RootCause-V1.1.md`（24,123 B），以及我自己的 `A-Day1-Reconstruction-V1.0.md`（58,532 B / 567 行）
 - 本轮性质：**只读取证**。未建/切分支、未 commit/push、未改代码、未部署、未装依赖、未构建；写操作仅限本文件
 - 证据分级：**D** = 路径＋行号 / Git hash / 可复现命令输出；**I** = 基于 D 的推断（附理由）；不足处写「未证实」
@@ -236,7 +236,7 @@ P025 拉伸语音播报：37 提交，HEAD 8f8e43e。两天成形（09-18 单日
 ## 附录 B｜本轮用到的可复现命令
 
 ```bash
-cd "/Users/zzymima0000/Developer/coding/1.Active/025-ing-拉伸语音播报 app"
+cd "<工作区>/025-ing-拉伸语音播报 app"
 
 # 规模与提交
 git rev-list --count HEAD
