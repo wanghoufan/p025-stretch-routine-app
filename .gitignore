@@ -110,3 +110,6 @@ docs/model/NEXT-TASKS.md
 docs/model/TASK-MANAGER-QUALIFICATION.md
 docs/prompts/
 docs/templates/
+
+# Trail 分享包本地产物（一次性导出，不进仓）
+.trae-html-share-packages/
