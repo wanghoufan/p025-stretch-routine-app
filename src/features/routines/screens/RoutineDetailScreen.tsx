@@ -14,6 +14,7 @@ import { NoticeBanner } from '../../../shared/components/NoticeBanner';
 import { Screen } from '../../../shared/components/Screen';
 import { ActionIconTile } from '../../../shared/components/ActionIconTile';
 import { actionIconFor } from '../../../shared/assets/actionIcons';
+import { localizedBuiltinName } from '../../../shared/builtinNames';
 import { colors, spacing } from '../../../shared/theme';
 import { buildDeleteRoutineMessage, deleteRoutine } from '../services/deleteRoutine';
 import { duplicateRoutine } from '../services/duplicateRoutine';
@@ -26,7 +27,7 @@ export function RoutineDetailScreen() {
   const navigation = useNavigation();
   const { tts } = useSpeech();
   const { settings } = useSettings();
-  const { t } = useLanguage();
+  const { language, t } = useLanguage();
 
   const [loaded, setLoaded] = useState<RoutineWithSteps | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -67,7 +68,10 @@ export function RoutineDetailScreen() {
     }
     Alert.alert(
       t('detail.deleteConfirm'),
-      t('detail.deleteMessage', { name: loaded.routine.name, count: loaded.steps.length }),
+      t('detail.deleteMessage', {
+        name: localizedBuiltinName(loaded.routine.name, language),
+        count: loaded.steps.length,
+      }),
       [
         { text: t('common.cancel'), style: 'cancel' },
         {
@@ -87,7 +91,7 @@ export function RoutineDetailScreen() {
       ],
       { cancelable: true },
     );
-  }, [loaded, services, routineId, navigation, t]);
+  }, [loaded, services, routineId, navigation, t, language]);
 
   if (error) {
     return (
@@ -116,10 +120,10 @@ export function RoutineDetailScreen() {
           <ActionIconTile source={actionIconFor(loaded.routine.name)} size={72} />
           <View style={styles.heroInfo}>
             <Text style={styles.name} maxFontSizeMultiplier={1.5} accessibilityRole="header">
-              {loaded.routine.name}
+              {localizedBuiltinName(loaded.routine.name, language)}
             </Text>
             <Text style={styles.meta} maxFontSizeMultiplier={1.5}>
-              {t('detail.stepCount', { count: loaded.steps.length, duration: formatDuration(total) })}
+              {t('detail.stepCount', { count: loaded.steps.length, duration: formatDuration(total, language) })}
             </Text>
           </View>
         </View>
@@ -179,10 +183,16 @@ export function RoutineDetailScreen() {
             <ActionIconTile source={actionIconFor(step.displayName)} size={48} />
             <View style={styles.stepInfo}>
               <Text style={styles.stepName} maxFontSizeMultiplier={1.5}>
-                {t('detail.stepItem', { index: index + 1, name: step.displayName })}
+                {t('detail.stepItem', {
+                  index: index + 1,
+                  name: localizedBuiltinName(step.displayName, language),
+                })}
               </Text>
               <Text style={styles.meta} maxFontSizeMultiplier={1.5}>
-                {t('detail.stepMeta', { duration: formatDuration(step.durationSec), transition: formatDuration(step.transitionSec) })}
+                {t('detail.stepMeta', {
+                  duration: formatDuration(step.durationSec, language),
+                  transition: formatDuration(step.transitionSec, language),
+                })}
               </Text>
             </View>
           </View>

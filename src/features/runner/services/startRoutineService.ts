@@ -46,6 +46,12 @@ export interface StartRoutineServiceDeps {
    * 替换先归档旧场). */
   history?: Pick<SessionHistoryRepository, 'recordAnomaly' | 'archiveAndClear'>;
   generateId?: IdGenerator;
+  /**
+   * 「时光流速」 at start (1× = normal). Anything else freezes the session as a
+   * test run that is never counted, and has to be honoured when the replaced
+   * session is settled. Defaults to 1×.
+   */
+  timeScale?: number;
 }
 
 export interface StartRoutineService {
@@ -125,6 +131,7 @@ export function createStartRoutineService(deps: StartRoutineServiceDeps): StartR
       bootCount: deps.bootInfo.getBootCount(),
       // Frozen at start; later edits never rewrite a running session's type.
       trainingTypeId: loaded.routine.trainingTypeId ?? null,
+      timeScale: deps.timeScale ?? 1,
     });
   }
 
@@ -174,8 +181,13 @@ export function createStartRoutineService(deps: StartRoutineServiceDeps): StartR
     // Same boot: settle the run honestly. END counts the partial phase and
     // marks STOPPED; the archive then decides (counted / expected exclusion).
     const nowElapsedMs = deps.monotonic.nowElapsedMs();
-    const settled = applyRunnerControl(old, old.snapshot.steps, { type: 'END' }, nowElapsedMs)
-      .session;
+    const settled = applyRunnerControl(
+      old,
+      old.snapshot.steps,
+      { type: 'END' },
+      nowElapsedMs,
+      deps.timeScale ?? 1,
+    ).session;
     const endWallMs = deps.wallClock.nowMs();
     await deps.history?.archiveAndClear(settled, {
       endWallMs,

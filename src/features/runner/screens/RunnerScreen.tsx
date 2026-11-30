@@ -9,9 +9,12 @@ import { NoticeBanner } from '../../../shared/components/NoticeBanner';
 import { Screen } from '../../../shared/components/Screen';
 import { ActionIconTile } from '../../../shared/components/ActionIconTile';
 import { actionIconFor } from '../../../shared/assets/actionIcons';
+import { localizedBuiltinName, localizedSpeakText } from '../../../shared/builtinNames';
 import { colors, fontSizes, radius, spacing } from '../../../shared/theme';
 import { formatStatsDuration } from '../../stats/statsFormat';
+import { testModeBadge, testModeNote } from '../../settings/timeScale';
 import { RunnerControls } from '../components/RunnerControls';
+import { RunnerMusicControls } from '../components/RunnerMusicControls';
 import { useRunner } from '../hooks/useRunner';
 
 /**
@@ -126,11 +129,28 @@ export function RunnerScreen() {
   }
 
   const isTransition = view.isTransition;
-  const headline = isTransition ? t('runner.transitionHeadline') : (view.currentStep?.displayName ?? '');
-  const speakPreview = isTransition ? view.transitionTarget?.speakText : view.currentStep?.speakText;
+  // Read-only display mapping: built-in names are shown in English on an
+  // English UI, user-created/renamed steps keep their stored Chinese text.
+  // Icons still match on the stored Chinese name (they are language-neutral).
+  const currentStepName = view.currentStep?.displayName ?? '';
+  const transitionTargetName = view.transitionTarget?.displayName ?? '';
+  const nextStepName = view.nextStep?.displayName ?? '';
+  const headline = isTransition
+    ? t('runner.transitionHeadline')
+    : localizedBuiltinName(currentStepName, language);
+  // The「语音」line names what the voice will say. Built-in steps are spoken in
+  // the current language, so the preview follows the same mapping; a custom or
+  // renamed step keeps its stored text (Chinese) instead of being translated.
+  const speakStep = isTransition ? view.transitionTarget : view.currentStep;
+  const speakPreview = speakStep
+    ? localizedSpeakText(speakStep.displayName, speakStep.speakText, language)
+    : '';
 
   return (
-    <Screen title={view.routineName ?? t('runner.screenTitle')} onBack={confirmEnd} scroll={false}>
+    <Screen
+      title={localizedBuiltinName(view.routineName ?? t('runner.screenTitle'), language)}
+      onBack={confirmEnd}
+    >
       {ttsError ? (
         <NoticeBanner
           tone="warning"
@@ -142,10 +162,16 @@ export function RunnerScreen() {
       ) : null}
 
       <Card style={styles.card}>
-        <ActionIconTile source={actionIconFor(headline)} size={96} style={styles.heroTile} />
+        <ActionIconTile source={actionIconFor(isTransition ? '' : currentStepName)} size={96} style={styles.heroTile} />
         <Text style={styles.position} maxFontSizeMultiplier={1.5}>
           {t('runner.position', { index: view.stepPosition, count: view.stepCount })}
         </Text>
+        {/* 「时光流速」 test run: a 60s action really ends after 10s at 6×. */}
+        {view.timeScale !== 1 ? (
+          <Text style={styles.testMode} maxFontSizeMultiplier={1.5} testID="runner-test-mode">
+            {`${testModeBadge(language, view.timeScale)} · ${testModeNote(language)}`}
+          </Text>
+        ) : null}
         <Text
           style={styles.headline}
           maxFontSizeMultiplier={1.4}
@@ -164,7 +190,7 @@ export function RunnerScreen() {
         </Text>
         <Text style={styles.meta} maxFontSizeMultiplier={1.5} testID="runner-phase">
           {isTransition
-            ? t('runner.transitionTo', { name: view.transitionTarget?.displayName ?? '' })
+            ? t('runner.transitionTo', { name: localizedBuiltinName(transitionTargetName, language) })
             : t('runner.stepDuration', {
                 duration: formatStatsDuration(
                   Math.round(view.currentStep?.durationSec ?? 0) * 1000,
@@ -196,15 +222,17 @@ export function RunnerScreen() {
 
       {view.nextStep && !isTransition ? (
         <Text style={styles.next} maxFontSizeMultiplier={1.5} testID="runner-next-step">
-          {t('runner.nextStep', { name: view.nextStep.displayName })}
+          {t('runner.nextStep', { name: localizedBuiltinName(nextStepName, language) })}
         </Text>
       ) : null}
 
       {speakPreview ? (
-        <Text style={styles.speak} maxFontSizeMultiplier={1.5}>
+        <Text style={styles.speak} maxFontSizeMultiplier={1.5} testID="runner-voice">
           {t('runner.speakPreview', { text: speakPreview })}
         </Text>
       ) : null}
+
+      <RunnerMusicControls />
 
       <RunnerControls
         isPaused={view.isPaused}
@@ -223,8 +251,8 @@ export function RunnerScreen() {
 const styles = StyleSheet.create({
   card: {
     alignItems: 'center',
-    paddingVertical: spacing.xl,
-    marginTop: spacing.sm,
+    paddingVertical: spacing.lg,
+    marginTop: spacing.xs,
   },
   heroTile: {
     marginBottom: spacing.md,
@@ -257,6 +285,13 @@ const styles = StyleSheet.create({
     fontSize: fontSizes.body,
     fontWeight: '700',
     color: colors.warningText,
+  },
+  testMode: {
+    marginBottom: spacing.sm,
+    fontSize: fontSizes.meta,
+    fontWeight: '700',
+    color: colors.warningText,
+    textAlign: 'center',
   },
   progressTrack: {
     width: '100%',

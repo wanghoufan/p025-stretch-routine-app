@@ -37,10 +37,11 @@ describe('seed library on Home (TASK-005)', () => {
     expect(screen.getByText('中级核心')).toBeTruthy();
     expect(screen.getByText('高级核心')).toBeTruthy();
     expect(screen.queryByText('办公室肩颈放松')).toBeNull();
-    expect(screen.getAllByText('10 个动作 · 约 5分45秒')).toHaveLength(2);
-    expect(screen.getAllByText('9 个动作 · 约 5分10秒')).toHaveLength(2);
-    expect(screen.getByText('21 个动作 · 约 12分10秒')).toBeTruthy();
-    expect(screen.getByText('20 个动作 · 约 11分35秒')).toBeTruthy();
+    // 2026-11-12: shipped rest is 7s, so every template is longer than before.
+    expect(screen.getAllByText('10 个动作 · 约 6分3秒')).toHaveLength(2);
+    expect(screen.getAllByText('9 个动作 · 约 5分26秒')).toHaveLength(2);
+    expect(screen.getByText('21 个动作 · 约 12分50秒')).toBeTruthy();
+    expect(screen.getByText('20 个动作 · 约 12分13秒')).toBeTruthy();
     expect(screen.getByText('3 个动作 · 约 3分')).toBeTruthy();
     expect(screen.getByText('5 个动作 · 约 4分30秒')).toBeTruthy();
     expect(screen.getByText('5 个动作 · 约 3分50秒')).toBeTruthy();

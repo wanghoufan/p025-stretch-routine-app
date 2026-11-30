@@ -1,6 +1,31 @@
-# 倒计时背景音资产（TASK-011 / TASK-016）
+# 音频资产
 
-本目录是「倒计时背景音」5 选 1 的本地打包音频。全部离线可用，运行时不需要联网。
+本目录包含两类完全离线的音频：根目录的「倒计时背景音」，以及 `zh/`、`en/` 下的「动作语音片段」。
+
+## 一、离线语音片段（task C）
+
+| 目录 | 内容 |
+|---|---|
+| `zh/<voice>/<clip>.mp3` | 中文 4 音色：`xiaoxiao`、`xiaoyi`、`yunxi`、`yunjian` |
+| `en/<voice>/<clip>.mp3` | 英文 4 音色：`aria`、`jenny`、`guy`、`andrew` |
+| `manifest.json` | 生成时间、音色清单与文件清单（来自 PWA） |
+
+- 每个音色 161 个片段，8 音色共 1288 个 mp3，约 22 MB；源文件在 `web/audio/`，本目录是打包副本，**不要反向修改源目录**。
+- 片段命名与 PWA 一致：`action-<key>`、`side-l/r-<key>`、`next-<clip>`、`step-core-<level>-<n>`，固定提示为 `first`、`next`、`go`、`ten`、`done`、`paused`、`resumed`。
+- 播报规则（避免重复报名）：过渡阶段播「下一个，X」（`next-*` 或 `next` + 动作片段）；过渡结束、正式计时开始时只播 `go`（「开始」/“Go”），不再念动作名与秒数。首步（`first` + 动作）和「上一步过渡为 0」的步骤仍在开始时报名。
+- Metro 无法解析动态 `require()`，因此 `src/services/audio/clipRegistry.ts` 由脚本生成为静态表：
+
+```
+node scripts/audio/generate-clip-registry.mjs
+```
+
+新增音色或片段后重新运行该脚本；脚本会校验各音色片段集合一致、清单数量与磁盘一致，不一致直接报错。
+
+运行时优先播放这里的 mp3；只有找不到对应录音或播放失败时才回退 `expo-speech`，并记录一次日志。
+
+## 倒计时背景音（TASK-011 / TASK-016）
+
+本目录根部的 5 个选项是「倒计时背景音」的本地打包音频。全部离线可用，运行时不需要联网。
 
 ## 清单与出处 / license
 
@@ -41,9 +66,9 @@ node scripts/audio/generate-light-music.mjs     # morning/night/ethereal.wav
 
 `rain` / `waves` / `forest` 已废弃。旧安装落盘的这类值会在设置读取时由 `normalizeAmbientSound` 自动归一为默认的 `tick`，不会让已删除的自然音复活。
 
-## 与 TTS 共存
+## 与语音播报共存
 
-`expo-audio`（SDK 57，`expo-av` 已废弃故未采用）没有提供 API 级 ducking（压低背景音量）能力，只有 `AudioPlayer.volume` 手动属性。TASK-011 因此采用**直叠**策略：背景音与语音播报各自独立播放、互不打断，计时器不受 TTS 回调影响。
+动作语音优先使用本目录的 mp3（`expo-audio`），缺失或失败才回退 `expo-speech`。`expo-audio`（SDK 57，`expo-av` 已废弃故未采用）没有提供 API 级 ducking（压低背景音量）能力，只有 `AudioPlayer.volume` 手动属性。因此背景音与语音播报各自独立播放、互不打断，计时器不受 TTS 回调影响。
 
 ## 播放策略
 

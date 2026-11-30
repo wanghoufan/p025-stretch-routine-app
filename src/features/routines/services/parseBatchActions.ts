@@ -1,5 +1,11 @@
 import type { RoutineStepDraft } from '../../../domain/routine/RoutineStep';
-import { clampDuration, clampTransition, STEP_NAME_MAX_LENGTH } from '../../../domain/routine/constants';
+import { buildBilateralNames } from '../../../domain/routine/bilateral';
+import {
+  clampDuration,
+  clampTransition,
+  SPEAK_TEXT_MAX_LENGTH,
+  STEP_NAME_MAX_LENGTH,
+} from '../../../domain/routine/constants';
 import { generateId, type IdGenerator } from '../../../shared/utils/id';
 
 /**
@@ -81,4 +87,74 @@ export function buildDraftsFromBatch(
     transitionSec,
     side: 'none' as const,
   }));
+}
+
+/**
+ * 这次添加按什么方式分侧（2026-11-30）。
+ *
+ * - `whole` 全身 / 不分左右：一个名字 = 一步（原行为）；
+ * - `side`  单侧：一个名字自动展开成（左）（右）两步，共用 pairGroupId。
+ */
+export type AddSideMode = 'whole' | 'side';
+
+/** 末尾显式的左右标记：`（左）` `(右)` `左侧` `右侧`。 */
+const SIDE_SUFFIX_PATTERN = /(?:[（(]\s*(?:左|右)\s*[)）]|左侧|右侧)\s*$/;
+
+/**
+ * 去掉用户已经手打过的左右后缀，避免「肩部拉伸（左）（左）」。
+ * 只识别**末尾**标记，所以「左腿拉伸」「右侧卧拉伸」这类名字不会被误改。
+ */
+export function stripSideSuffix(name: string): string {
+  const trimmed = name.trim();
+  const stripped = trimmed.replace(SIDE_SUFFIX_PATTERN, '').trim();
+  return stripped.length > 0 ? stripped : trimmed;
+}
+
+export interface BatchSideOptions extends DraftDefaults {
+  sideMode?: AddSideMode;
+}
+
+/**
+ * 按分侧方式生成草稿步骤。
+ *
+ * 单侧复用 `buildBilateralNames`，因此命名/朗读/配对口径与「动作库里设为
+ * 左右配对」完全一致；用户不必再手打左边、右边。
+ */
+export function buildDraftsForAdd(
+  names: readonly string[],
+  options: BatchSideOptions,
+): RoutineStepDraft[] {
+  if (options.sideMode !== 'side') {
+    return buildDraftsFromBatch(names, options);
+  }
+
+  const nextId = options.generateId ?? generateId;
+  const durationSec = clampDuration(options.defaultDurationSec);
+  const transitionSec = clampTransition(options.defaultTransitionSec);
+
+  return names.flatMap((rawName) => {
+    const base = stripSideSuffix(rawName).slice(0, STEP_NAME_MAX_LENGTH - 3);
+    const bilateral = buildBilateralNames(base);
+    const pairGroupId = nextId('pair');
+
+    const make = (
+      side: 'left' | 'right',
+      displayName: string,
+      speakText: string,
+    ): RoutineStepDraft => ({
+      id: nextId('step'),
+      sourceActionId: options.sourceActionId,
+      displayName: displayName.slice(0, STEP_NAME_MAX_LENGTH),
+      speakText: speakText.slice(0, SPEAK_TEXT_MAX_LENGTH),
+      durationSec,
+      transitionSec,
+      pairGroupId,
+      side,
+    });
+
+    return [
+      make('left', bilateral.leftDisplayName, bilateral.leftSpeakText),
+      make('right', bilateral.rightDisplayName, bilateral.rightSpeakText),
+    ];
+  });
 }

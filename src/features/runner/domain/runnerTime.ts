@@ -9,7 +9,17 @@ import { totalDurationSec } from '../../../domain/routine/duration';
  * `remaining = duration - effectiveElapsedTime`, where the effective elapsed
  * time is derived from timestamps and completed pauses. Nothing in this file
  * depends on how many interval callbacks the platform delivered.
+ *
+ * `timeScale` (「时光流速」, test only) multiplies the elapsed real time, so the
+ * whole routine advances faster while every duration, cue threshold and
+ * transition stays expressed in routine seconds. It defaults to 1× and every
+ * caller that omits it keeps the original behaviour exactly.
  */
+
+/** Coerce a time scale to a positive multiplier; anything invalid means 1×. */
+export function effectiveTimeScale(timeScale: number): number {
+  return Number.isFinite(timeScale) && timeScale > 0 ? timeScale : 1;
+}
 
 /**
  * Elapsed time inside the current phase.
@@ -18,7 +28,11 @@ import { totalDurationSec } from '../../../domain/routine/duration';
  * timestamp. While paused the reference is `pausedAtElapsedMs`, so effective
  * elapsed time freezes no matter how much real time passes.
  */
-export function phaseElapsedMs(session: ActiveSession, nowElapsedMs: number): number {
+export function phaseElapsedMs(
+  session: ActiveSession,
+  nowElapsedMs: number,
+  timeScale = 1,
+): number {
   if (session.phaseStartedElapsedMs === null) {
     return 0;
   }
@@ -26,7 +40,7 @@ export function phaseElapsedMs(session: ActiveSession, nowElapsedMs: number): nu
     ? session.pausedAtElapsedMs
     : nowElapsedMs;
   const elapsed = referenceNow - session.phaseStartedElapsedMs - session.accumulatedPauseMs;
-  return Math.max(0, elapsed);
+  return Math.max(0, elapsed) * effectiveTimeScale(timeScale);
 }
 
 /** The nominal length of the current phase, including any runtime extension. */
@@ -44,18 +58,22 @@ export function phaseTotalMs(session: ActiveSession): number {
 }
 
 /** Remaining time in the current phase; never negative. */
-export function remainingMs(session: ActiveSession, nowElapsedMs: number): number {
-  return Math.max(0, phaseTotalMs(session) - phaseElapsedMs(session, nowElapsedMs));
+export function remainingMs(session: ActiveSession, nowElapsedMs: number, timeScale = 1): number {
+  return Math.max(0, phaseTotalMs(session) - phaseElapsedMs(session, nowElapsedMs, timeScale));
 }
 
 /** Remaining time rounded up to whole seconds, for display and cue decisions. */
-export function remainingSec(session: ActiveSession, nowElapsedMs: number): number {
-  return Math.ceil(remainingMs(session, nowElapsedMs) / 1000);
+export function remainingSec(session: ActiveSession, nowElapsedMs: number, timeScale = 1): number {
+  return Math.ceil(remainingMs(session, nowElapsedMs, timeScale) / 1000);
 }
 
 /** Routine time already completed, including the part of the current phase. */
-export function routineElapsedMs(session: ActiveSession, nowElapsedMs: number): number {
-  return session.completedPhaseMs + phaseElapsedMs(session, nowElapsedMs);
+export function routineElapsedMs(
+  session: ActiveSession,
+  nowElapsedMs: number,
+  timeScale = 1,
+): number {
+  return session.completedPhaseMs + phaseElapsedMs(session, nowElapsedMs, timeScale);
 }
 
 /** Planned routine length in ms, from saved values (runtime +10 excluded). */
@@ -68,12 +86,16 @@ export function routineProgress(
   session: ActiveSession,
   steps: readonly RoutineStep[],
   nowElapsedMs: number,
+  timeScale = 1,
 ): number {
   const total = routineTotalMs(steps);
   if (total <= 0) {
     return 0;
   }
-  return Math.min(1, Math.max(0, routineElapsedMs(session, nowElapsedMs) / total));
+  return Math.min(
+    1,
+    Math.max(0, routineElapsedMs(session, nowElapsedMs, timeScale) / total),
+  );
 }
 
 /** Step the runner is currently on (or heading into, during a transition). */

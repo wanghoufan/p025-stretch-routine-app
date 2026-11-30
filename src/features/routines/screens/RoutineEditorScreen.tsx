@@ -12,6 +12,7 @@ import { spacing } from '../../../shared/theme';
 import { useRoutineDraft } from '../hooks/useRoutineDraft';
 import { ActionLibraryPicker } from '../components/ActionLibraryPicker';
 import { BatchActionInput } from '../components/BatchActionInput';
+import { BatchDurationInput } from '../components/BatchDurationInput';
 import { RoutineFormHeader } from '../components/RoutineFormHeader';
 import { RoutineStepList } from '../components/RoutineStepList';
 import { TrainingTypeSelector } from '../components/TrainingTypeSelector';
@@ -120,6 +121,8 @@ export function RoutineEditorScreen() {
           testID="routine-open-picker"
         />
       </View>
+
+      <BatchDurationInput onApply={draftApi.setAllStepDurations} />
 
       <RoutineStepList
         steps={draft.steps}

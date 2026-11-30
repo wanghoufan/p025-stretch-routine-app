@@ -150,6 +150,8 @@ describe('US7 设置 (T083/T084/T086)', () => {
     await context.services.settings.save({
       ...(await context.services.settings.load()),
       countdownWarningEnabled: true,
+      // Deliberately not 10: the stored second no longer decides when the
+      // warning fires (SPEC US7, T085).
       countdownWarningSec: 5,
     });
 
@@ -165,10 +167,43 @@ describe('US7 设置 (T083/T084/T086)', () => {
     await press(`routine-start-${seeded.routine.id}`);
     await screen.findByTestId('runner-current-step');
 
-    // Cross into the 5 second window without crossing the step boundary.
-    advanceTime(context, 26_000);
+    // Exactly ten seconds left: the fixed `ten` cue fires once.
+    advanceTime(context, 20_000);
+    expect(speaker.spoken).toEqual(['A，30秒', '还剩十秒']);
 
-    expect(speaker.spoken).toEqual(['A，30秒', '4秒后结束']);
+    // Crossing the stored 5s value stays silent, so the setting no longer
+    // moves the cue: only the tenth second speaks.
+    advanceTime(context, 6_000);
+    expect(speaker.spoken).toEqual(['A，30秒', '还剩十秒']);
+
+    context.dispose();
+  });
+
+  it('keeps the countdown silent when the warning setting is off', async () => {
+    const context = await createTestContext();
+    const speaker = createTestSpeaker();
+    await context.services.settings.save({
+      ...(await context.services.settings.load()),
+      countdownWarningEnabled: false,
+      countdownWarningSec: 10,
+    });
+
+    const seeded = await context.services.routines.create({
+      name: '无提示流程',
+      defaultDurationSec: 30,
+      defaultTransitionSec: 0,
+      steps: [{ displayName: 'A', durationSec: 30, transitionSec: 0 }],
+    });
+
+    renderApp({ services: context.services, speaker });
+    await screen.findByText('共 1 个流程');
+    await press(`routine-start-${seeded.routine.id}`);
+    await screen.findByTestId('runner-current-step');
+
+    // The tenth second is reached, but the switch is off: nothing is said.
+    advanceTime(context, 20_000);
+    expect(screen.getByTestId('runner-remaining')).toHaveTextContent('0:10');
+    expect(speaker.spoken).toEqual(['A，30秒']);
 
     context.dispose();
   });

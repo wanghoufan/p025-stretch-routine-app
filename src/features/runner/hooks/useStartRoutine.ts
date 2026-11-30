@@ -57,8 +57,10 @@ export function useStartRoutine(
         bootInfo: services.bootInfo,
         history: services.history,
         generateId: services.generateId,
+        timeScale: settings.timeScale,
       }),
-    [services],
+    // The service is stateless: only the start-time scale has to be re-read.
+    [services, settings.timeScale],
   );
 
   const announce = useCallback(
@@ -72,6 +74,7 @@ export function useStartRoutine(
         events,
         settings,
         nowElapsedMs: services.monotonic.nowElapsedMs(),
+        timeScale: settings.timeScale,
       });
       if (cues.length > 0) {
         tts.announceAll(cues);

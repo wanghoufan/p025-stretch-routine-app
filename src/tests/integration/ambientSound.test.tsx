@@ -28,6 +28,14 @@ async function seedRoutine(context: Awaited<ReturnType<typeof createTestContext>
   });
 }
 
+/** Background music, when on, silences the countdown loop by design. */
+async function disableBackgroundMusic(context: Awaited<ReturnType<typeof createTestContext>>) {
+  await context.services.settings.save({
+    ...(await context.services.settings.load()),
+    musicEnabled: false,
+  });
+}
+
 describe('TASK-011 倒计时背景音', () => {
   afterEach(() => {
     jest.restoreAllMocks();
@@ -95,6 +103,9 @@ describe('TASK-011 倒计时背景音', () => {
     const context = await createTestContext();
     const player = createTestAmbientPlayer();
     const seeded = await seedRoutine(context);
+    // Background music takes the audio stage when enabled, so these tests
+    // exercise the countdown loop with music explicitly off.
+    await disableBackgroundMusic(context);
 
     renderApp({ services: context.services, speaker: createTestSpeaker(), ambientPlayer: player });
     await screen.findByText('共 1 个流程');
@@ -130,6 +141,7 @@ describe('TASK-011 倒计时背景音', () => {
     const context = await createTestContext();
     const player = createTestAmbientPlayer();
     const seeded = await seedRoutine(context);
+    await disableBackgroundMusic(context);
 
     renderApp({ services: context.services, speaker: createTestSpeaker(), ambientPlayer: player });
     await screen.findByText('共 1 个流程');
@@ -162,6 +174,7 @@ describe('TASK-011 倒计时背景音', () => {
       defaultTransitionSec: 0,
       steps: [{ displayName: 'A', durationSec: 10, transitionSec: 0 }],
     });
+    await disableBackgroundMusic(context);
 
     renderApp({ services: context.services, speaker: createTestSpeaker(), ambientPlayer: player });
     await screen.findByText('共 1 个流程');
@@ -186,6 +199,7 @@ describe('TASK-011 倒计时背景音', () => {
     await context.services.settings.save({
       ...(await context.services.settings.load()),
       ambientSound: 'morning',
+      musicEnabled: false,
     });
 
     renderApp({ services: context.services, speaker: createTestSpeaker(), ambientPlayer: player });
@@ -221,7 +235,7 @@ describe('TASK-011 倒计时背景音', () => {
         getRate: () => 1,
       }),
       ambient,
-      settings: { ...DEFAULT_SETTINGS, ambientSound: 'morning' },
+      settings: { ...DEFAULT_SETTINGS, ambientSound: 'morning', musicEnabled: false },
     });
 
     await createStartRoutineService({
@@ -237,12 +251,12 @@ describe('TASK-011 倒计时背景音', () => {
     expect(player.played.map((entry) => entry.option)).toEqual(['morning']);
 
     // "Switch takes effect immediately": no tick in between.
-    controller.setSettings({ ...DEFAULT_SETTINGS, ambientSound: 'ethereal' });
+    controller.setSettings({ ...DEFAULT_SETTINGS, ambientSound: 'ethereal', musicEnabled: false });
     expect(player.played.map((entry) => entry.option)).toEqual(['morning', 'ethereal']);
     expect(player.stopCount).toBe(1);
 
     // Same option again is a no-op.
-    controller.setSettings({ ...DEFAULT_SETTINGS, ambientSound: 'ethereal' });
+    controller.setSettings({ ...DEFAULT_SETTINGS, ambientSound: 'ethereal', musicEnabled: false });
     expect(player.played).toHaveLength(2);
 
     // Pause -> silence; resume -> loop again; end -> silence for good.
@@ -297,6 +311,7 @@ describe('TASK-011 倒计时背景音', () => {
     await context.services.settings.save({
       ...(await context.services.settings.load()),
       ambientSound: 'ethereal',
+      musicEnabled: false,
       countdownWarningEnabled: true,
       countdownWarningSec: 5,
     });
@@ -306,11 +321,19 @@ describe('TASK-011 倒计时背景音', () => {
     await press(`routine-start-${seeded.routine.id}`);
     await screen.findByTestId('runner-current-step');
 
-    // The countdown warning cue fires without interrupting the loop or timing.
-    advanceTime(context, 26_000);
-    expect(speaker.spoken).toEqual(['A，30秒', '4秒后结束']);
-    expect(screen.getByTestId('runner-remaining')).toHaveTextContent('0:04');
+    // The fixed ten-second cue fires without interrupting the loop or timing.
+    // A stored 5s window is ignored: only exactly 10s left speaks (T085).
+    advanceTime(context, 20_000);
+    expect(speaker.spoken).toEqual(['A，30秒', '还剩十秒']);
+    expect(screen.getByTestId('runner-remaining')).toHaveTextContent('0:10');
     expect(player.played.map((entry) => entry.option)).toEqual(['ethereal']);
+    expect(player.stopCount).toBe(0);
+
+    // Later seconds stay silent, while timing and the loop keep running.
+    advanceTime(context, 6_000);
+    expect(speaker.spoken).toEqual(['A，30秒', '还剩十秒']);
+    expect(screen.getByTestId('runner-remaining')).toHaveTextContent('0:04');
+    expect(player.played).toHaveLength(1);
     expect(player.stopCount).toBe(0);
 
     // +10s does not touch the background loop either.

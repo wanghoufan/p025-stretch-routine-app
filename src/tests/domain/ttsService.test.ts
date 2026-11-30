@@ -160,37 +160,137 @@ describe('runner cue coordinator (T044, T085)', () => {
       nowElapsedMs: 10_000,
     });
 
+    // Task C: a transition stops the finished step clip before announcing the
+    // rest, matching the PWA's voice.stop() + playFixed('next-…').
+    // 2026-11-12: 「时间到」 comes first, then 「下一个，X」.
     expect(cues).toEqual([
-      { key: 'transition:s1:1:next', text: '下一个，B' },
+      { key: 'transition:s1:1:next', text: '时间到。下一个，B', interrupt: true },
     ]);
   });
 
-  it('adds the countdown warning once the step is inside the warning window', () => {
-    const started = startRunner({ sessionId: 's1', routineId: 'r1', routineName: '流程', steps, nowElapsedMs: 0, wallMs: 0, bootCount: 1 });
-    const settings = normalizeSettings({ countdownWarningSec: 5, countdownWarningEnabled: true });
+  /** Two 30s steps: long enough for the ten-second warning to be meaningful. */
+  const longSteps = makeSteps([
+    ['长', 30, 0],
+    ['第二', 30, 0],
+  ]);
 
-    const early = buildCues({ session: started.session, steps, events: [], settings, nowElapsedMs: 4_000 });
-    expect(early).toEqual([]);
+  function startLong() {
+    return startRunner({
+      sessionId: 's1',
+      routineId: 'r1',
+      routineName: '流程',
+      steps: longSteps,
+      nowElapsedMs: 0,
+      wallMs: 0,
+      bootCount: 1,
+    });
+  }
 
-    const late = buildCues({ session: started.session, steps, events: [], settings, nowElapsedMs: 6_000 });
-    expect(late).toHaveLength(1);
-    expect(late[0]?.text).toBe('4秒后结束');
-    expect(late[0]?.key).toBe('warn:s1:0:10000');
+  function warnAt(elapsedMs: number, session = startLong().session, settings = DEFAULT_SETTINGS) {
+    return buildCues({ session, steps: longSteps, events: [], settings, nowElapsedMs: elapsedMs });
+  }
+
+  it('warns once at ten seconds left with the recorded clip', () => {
+    const cues = warnAt(20_000);
+
+    expect(cues).toEqual([{ key: 'warn:s1:0:30000', text: '还剩十秒', clipKeys: ['ten'] }]);
+  });
+
+  it('says nothing at nine or eight seconds left instead of reading numbers aloud', () => {
+    expect(warnAt(21_000)).toEqual([]);
+    expect(warnAt(22_000)).toEqual([]);
+  });
+
+  it('does not repeat the warning on every tick inside the tenth second', () => {
+    const started = startLong();
+    const { service, speaker } = createService();
+
+    service.announceAll(warnAt(20_100, started.session));
+    service.announceAll(warnAt(20_600, started.session));
+
+    expect(speaker.spoken).toEqual(['还剩十秒']);
   });
 
   it('respects the countdown warning setting', () => {
-    const started = startRunner({ sessionId: 's1', routineId: 'r1', routineName: '流程', steps, nowElapsedMs: 0, wallMs: 0, bootCount: 1 });
     const settings = normalizeSettings({ countdownWarningEnabled: false });
-    expect(buildCues({ session: started.session, steps, events: [], settings, nowElapsedMs: 6_000 })).toEqual([]);
+    expect(warnAt(20_000, startLong().session, settings)).toEqual([]);
   });
 
-  it('re-arms the warning after a +10 extension', () => {
-    const started = startRunner({ sessionId: 's1', routineId: 'r1', routineName: '流程', steps, nowElapsedMs: 0, wallMs: 0, bootCount: 1 });
-    const extended = { ...started.session, effectiveStepDurationMs: 20_000, runtimeExtensionMs: 10_000 };
-    const settings = normalizeSettings({ countdownWarningSec: 5 });
+  it('re-arms the ten-second warning after a +10 extension', () => {
+    const started = startLong();
+    const extended = { ...started.session, effectiveStepDurationMs: 40_000, runtimeExtensionMs: 10_000 };
+    const { service, speaker } = createService();
 
-    const cues = buildCues({ session: extended, steps, events: [], settings, nowElapsedMs: 16_000 });
-    expect(cues[0]?.key).toBe('warn:s1:0:20000');
+    // The 30s warning is delivered before the extension.
+    service.announceAll(warnAt(20_000, started.session));
+    // Extended mid-step: the old key is spent, and 19.5s are left, so silence.
+    service.announceAll(warnAt(20_500, extended));
+    expect(speaker.spoken).toEqual(['还剩十秒']);
+
+    // Ten seconds left on the extended step: a new duration key fires again.
+    service.announceAll(warnAt(30_000, extended));
+    expect(speaker.spoken).toEqual(['还剩十秒', '还剩十秒']);
+  });
+
+  it('never warns on a step that is ten seconds or shorter', () => {
+    const shortSteps = makeSteps([['短', 10, 0]]);
+    const started = startRunner({
+      sessionId: 's1',
+      routineId: 'r1',
+      routineName: '流程',
+      steps: shortSteps,
+      nowElapsedMs: 0,
+      wallMs: 0,
+      bootCount: 1,
+    });
+
+    expect(
+      buildCues({ session: started.session, steps: shortSteps, events: [], settings: DEFAULT_SETTINGS, nowElapsedMs: 0 }),
+    ).toEqual([]);
+  });
+
+  it('does not replay a warning after a pause, a restore or a step jump', () => {
+    const started = startLong();
+
+    const paused = { ...started.session, state: 'PAUSED_STEP' as const, pausedAtElapsedMs: 20_000 };
+    const pausedCues = buildCues({
+      session: paused,
+      steps: longSteps,
+      events: [],
+      settings: DEFAULT_SETTINGS,
+      nowElapsedMs: 21_000,
+    });
+    expect(pausedCues.map((cue) => cue.key)).toEqual(['paused:s1:20000']);
+
+    // Recovered at eight seconds left: the warning belonged to a past second.
+    expect(
+      buildCues({
+        session: started.session,
+        steps: longSteps,
+        events: [{ type: 'STEP_STARTED', stepIndex: 0, suppressed: true }],
+        settings: DEFAULT_SETTINGS,
+        nowElapsedMs: 22_000,
+      }),
+    ).toEqual([]);
+
+    // Jumping to the next step restarts its full duration, so no catch-up warn.
+    const jumped = { ...started.session, currentStepIndex: 1, phaseStartedElapsedMs: 25_000 };
+    const jumpCues = buildCues({
+      session: jumped,
+      steps: longSteps,
+      events: [{ type: 'STEP_STARTED', stepIndex: 1, suppressed: false }],
+      settings: DEFAULT_SETTINGS,
+      nowElapsedMs: 25_000,
+    });
+    expect(jumpCues.some((cue) => cue.key.startsWith('warn:'))).toBe(false);
+  });
+
+  it('speaks the English ten-second warning with the same clip', () => {
+    const settings = normalizeSettings({ app_language: 'en' });
+    expect(warnAt(20_000, startLong().session, settings)[0]).toMatchObject({
+      text: 'Ten seconds left',
+      clipKeys: ['ten'],
+    });
   });
 
   it('announces completion', () => {
@@ -205,13 +305,9 @@ describe('runner cue coordinator (T044, T085)', () => {
     expect(cues).toEqual([{ key: 'complete:s1', text: '流程完成', interrupt: true }]);
   });
 
-  it('skips the warning for steps shorter than the warning window', () => {
-    const shortSteps = makeSteps([['短', 5, 0]]);
-    const started = startRunner({ sessionId: 's1', routineId: 'r1', routineName: '流程', steps: shortSteps, nowElapsedMs: 0, wallMs: 0, bootCount: 1 });
+  it('stays silent in the final seconds even with a countdown window setting', () => {
+    // The numeric window setting no longer adds spoken numbers; only 10s speaks.
     const settings = normalizeSettings({ countdownWarningSec: 5 });
-
-    expect(
-      buildCues({ session: started.session, steps: shortSteps, events: [], settings, nowElapsedMs: 1_000 }),
-    ).toEqual([]);
+    expect(warnAt(29_000, startLong().session, settings)).toEqual([]);
   });
 });

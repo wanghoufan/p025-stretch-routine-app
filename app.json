@@ -2,7 +2,7 @@
   "expo": {
     "name": "拉伸语音播报",
     "slug": "stretch-routine-v1",
-    "version": "1.2.0",
+    "version": "1.4.1",
     "orientation": "portrait",
     "icon": "./assets/motion-core-icon.png",
     "userInterfaceStyle": "dark",
@@ -20,7 +20,7 @@
     },
     "android": {
       "package": "com.stretchroutine.v1",
-      "versionCode": 3,
+      "versionCode": 10,
       "adaptiveIcon": {
         "backgroundColor": "#041B3D",
         "foregroundImage": "./assets/motion-core-adaptive-foreground.png",

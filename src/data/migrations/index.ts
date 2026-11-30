@@ -34,6 +34,43 @@ const SEED_TYPE_BACKFILL_STATEMENTS_V5: readonly string[] = SEED_TYPE_BACKFILL_V
          AND name IN (${names.map((name) => `'${name}'`).join(', ')})`,
 );
 
+/**
+ * 2026-11-12: shipped routines now rest 7s between steps instead of 5s.
+ *
+ * Frozen snapshot of the nine seed names — a migration must not follow future
+ * catalog edits, so the names are listed here rather than imported from
+ * `seeds.ts` (a test asserts this list still equals the seed catalogue).
+ * Same name-based ownership rule as V5: shipped rows are identified by these
+ * fixed names, so a same-named user routine is re-timed as well — no content is
+ * lost, only its rest value.
+ */
+export const SEED_REST_SEC_NAMES_V6: readonly string[] = [
+  '晨起全身拉伸',
+  '久坐办公族拉伸',
+  '跑后下肢放松',
+  '办公室久坐放松',
+  '睡前全身放松',
+  '5分钟快速热身',
+  '初级核心',
+  '中级核心',
+  '高级核心',
+];
+
+/** 5s is the pre-2026-11-12 shipped default; only that exact value is upgraded. */
+export const SEED_REST_SEC_FROM_V6 = 5;
+export const SEED_REST_SEC_TO_V6 = 7;
+
+const SEED_REST_SEC_NAMES_SQL_V6 = SEED_REST_SEC_NAMES_V6.map((name) => `'${name}'`).join(', ');
+
+const SEED_REST_SEC_STATEMENTS_V6: readonly string[] = [
+  `UPDATE routines SET default_transition_sec = ${SEED_REST_SEC_TO_V6}
+     WHERE default_transition_sec = ${SEED_REST_SEC_FROM_V6}
+       AND name IN (${SEED_REST_SEC_NAMES_SQL_V6})`,
+  `UPDATE routine_steps SET transition_sec = ${SEED_REST_SEC_TO_V6}
+     WHERE transition_sec = ${SEED_REST_SEC_FROM_V6}
+       AND routine_id IN (SELECT id FROM routines WHERE name IN (${SEED_REST_SEC_NAMES_SQL_V6}))`,
+];
+
 export const MIGRATIONS: readonly Migration[] = [
   {
     version: 1,
@@ -252,6 +289,22 @@ export const MIGRATIONS: readonly Migration[] = [
      * touched — old archived records stay in「未分类」by design.
      */
     statements: [...SEED_TYPE_BACKFILL_STATEMENTS_V5],
+  },
+  {
+    version: 6,
+    name: 'seed_rest_sec_7',
+    /**
+     * 2026-11-12 user decision: shipped routines rest 7s between steps (was 5s).
+     *
+     * Only rows whose rest is *exactly* 5 are touched — a value the user
+     * already changed (e.g. 10) is left alone, and user-created routines are
+     * never matched by name. Both the routine default and every step snapshot
+     * are updated, because the runner reads the step's `transition_sec`.
+     *
+     * Idempotent twice over: the version pragma skips an applied migration and
+     * the `= 5` guards match nothing once the rows read 7.
+     */
+    statements: [...SEED_REST_SEC_STATEMENTS_V6],
   },
 ];
 

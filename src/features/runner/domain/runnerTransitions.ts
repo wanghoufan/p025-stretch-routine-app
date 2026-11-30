@@ -1,6 +1,7 @@
 import type { ActiveSession } from '../../../domain/session/ActiveSession';
 import { isPaused } from '../../../domain/session/RunnerState';
 import type { RoutineStep } from '../../../domain/routine/RoutineStep';
+import { effectiveTimeScale } from './runnerTime';
 
 /**
  * Phase transition helpers (T039).
@@ -47,6 +48,12 @@ export interface PhaseOptions {
   completedPhaseMs: number;
   /** Keep the paused flag across the phase change (skip while paused). */
   keepPaused: boolean;
+  /**
+   * 「时光流速」 multiplier the overflow was measured with. Timeline values stay
+   * in the real monotonic domain, so a routine-second overflow must be divided
+   * back by the scale before it is anchored. Defaults to 1×.
+   */
+  timeScale?: number;
 }
 
 function buildPhase(
@@ -59,13 +66,15 @@ function buildPhase(
   effectiveTransitionDurationMs: number,
 ): ActiveSession {
   const paused = options.keepPaused && isPaused(session.state);
+  // `overflowMs` is routine time; the anchor is in the real monotonic domain.
+  const realOverflowMs = Math.max(0, options.overflowMs) / effectiveTimeScale(options.timeScale ?? 1);
   return {
     ...session,
     state: paused ? pausedState : state,
     currentStepIndex,
     // The overflow is carried forward so a long background gap does not shift
     // every following boundary by the amount that was missed.
-    phaseStartedElapsedMs: options.nowElapsedMs - Math.max(0, options.overflowMs),
+    phaseStartedElapsedMs: options.nowElapsedMs - realOverflowMs,
     pausedAtElapsedMs: paused ? options.nowElapsedMs : null,
     accumulatedPauseMs: 0,
     effectiveStepDurationMs,

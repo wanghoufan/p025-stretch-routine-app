@@ -9,6 +9,7 @@ import { Card } from '../../../shared/components/Layout';
 import { Screen } from '../../../shared/components/Screen';
 import { ActionIconTile } from '../../../shared/components/ActionIconTile';
 import { actionIconFor } from '../../../shared/assets/actionIcons';
+import { localizedBuiltinName } from '../../../shared/builtinNames';
 import { isActive } from '../../../domain/session/RunnerState';
 import {
   deviceTimezoneOffsetMin,
@@ -82,7 +83,7 @@ export function CompletionScreen() {
           {t('runner.completed')}
         </Text>
         <Text style={styles.name} maxFontSizeMultiplier={1.5} testID="completion-routine-name">
-          {params.routineName}
+          {localizedBuiltinName(params.routineName, language)}
         </Text>
         <Text style={styles.meta} maxFontSizeMultiplier={1.5} testID="completion-summary">
           {t('completion.summary', { count: params.stepCount, duration })}

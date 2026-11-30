@@ -5,7 +5,6 @@ import {
   clampDuration,
   clampTransition,
   DEFAULT_STEP_DURATION_SEC,
-  DEFAULT_TRANSITION_SEC,
   ROUTINE_NAME_MAX_LENGTH,
   STEP_NAME_MAX_LENGTH,
   SPEAK_TEXT_MAX_LENGTH,
@@ -33,6 +32,15 @@ import type { SqlDatabase } from './db/Database';
 /** Stored in `app_settings`; bump when the shipped seed content changes. */
 export const SEED_VERSION = 1;
 export const SEED_VERSION_KEY = 'seed_version';
+
+/**
+ * Rest after each shipped step: 7s (user decision 2026-11-12, was 5s).
+ *
+ * Deliberately local to the seed module: `DEFAULT_TRANSITION_SEC` stays 5 for
+ * user-created routines and the settings default, which the user asked to keep
+ * unchanged. Existing installs are moved to 7 by the V6 migration.
+ */
+export const SEED_DEFAULT_TRANSITION_SEC = 7;
 
 /**
  * Set once the user explicitly clears the shipped examples (TASK-010 R3).
@@ -391,7 +399,7 @@ const SEED_ACTION_BY_KEY = new Map(SEED_ACTIONS.map((definition) => [definition.
 
 const DEFAULT_STEP_DEFAULTS = {
   durationSec: clampDuration(DEFAULT_STEP_DURATION_SEC),
-  transitionSec: clampTransition(DEFAULT_TRANSITION_SEC),
+  transitionSec: clampTransition(SEED_DEFAULT_TRANSITION_SEC),
 };
 
 /**

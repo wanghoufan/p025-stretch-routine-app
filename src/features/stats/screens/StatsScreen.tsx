@@ -8,6 +8,7 @@ import { Card, SectionTitle } from '../../../shared/components/Layout';
 import { NoticeBanner } from '../../../shared/components/NoticeBanner';
 import { Screen } from '../../../shared/components/Screen';
 import { colors, fontSizes, spacing } from '../../../shared/theme';
+import { localizedBuiltinName } from '../../../shared/builtinNames';
 import type {
   SessionHistoryRecord,
   StatsAnomalyNotice,
@@ -203,7 +204,7 @@ export function StatsScreen() {
                 >
                   <View style={styles.recordMain}>
                     <Text style={styles.recordName} maxFontSizeMultiplier={1.5}>
-                      {record.routineName}
+                      {localizedBuiltinName(record.routineName, language)}
                     </Text>
                     <Text style={styles.recordMeta} maxFontSizeMultiplier={1.5}>
                       {`${record.endLocalDate} · ${formatStatsDuration(record.totalStepMs, language)}`}

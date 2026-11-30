@@ -7,7 +7,9 @@ import { HOME_ROUTE, type Route } from '../../app/navigation/routes';
 import type { AppServices } from '../../app/providers/createAppServices';
 import type { TtsSpeaker } from '../../services/tts/ttsService';
 import type { AmbientPlayer } from '../../services/audio/ambientAudioService';
-import { createTestAmbientPlayer } from './fixtures';
+import type { MusicPlayerPort } from '../../services/music/musicPlayer';
+import type { MusicLibraryRepository } from '../../services/music/musicLibraryRepository';
+import { createTestAmbientPlayer, createTestMusicPlayer, createTestMusicRepository } from './fixtures';
 
 /**
  * Render the real navigator with the app's providers, starting at a chosen
@@ -17,14 +19,25 @@ export function renderApp(options: {
   services: AppServices;
   speaker: TtsSpeaker;
   ambientPlayer?: AmbientPlayer;
+  musicPlayer?: MusicPlayerPort;
+  musicRepository?: MusicLibraryRepository;
   initialRoute?: Route;
 }): RenderResult {
-  const { services, speaker, ambientPlayer, initialRoute = HOME_ROUTE } = options;
+  const {
+    services,
+    speaker,
+    ambientPlayer,
+    musicPlayer,
+    musicRepository,
+    initialRoute = HOME_ROUTE,
+  } = options;
   return render(
     <AppProviders
       services={services}
       speaker={speaker}
       ambientPlayer={ambientPlayer ?? createTestAmbientPlayer()}
+      musicPlayer={musicPlayer ?? createTestMusicPlayer()}
+      musicRepository={musicRepository ?? createTestMusicRepository()}
     >
       <NavigationProvider initialRoute={initialRoute}>
         <AppNavigator />
@@ -38,15 +51,27 @@ export function renderInApp(options: {
   services: AppServices;
   speaker: TtsSpeaker;
   ambientPlayer?: AmbientPlayer;
+  musicPlayer?: MusicPlayerPort;
+  musicRepository?: MusicLibraryRepository;
   ui: ReactElement;
   initialRoute?: Route;
 }): RenderResult {
-  const { services, speaker, ambientPlayer, ui, initialRoute = HOME_ROUTE } = options;
+  const {
+    services,
+    speaker,
+    ambientPlayer,
+    musicPlayer,
+    musicRepository,
+    ui,
+    initialRoute = HOME_ROUTE,
+  } = options;
   return render(
     <AppProviders
       services={services}
       speaker={speaker}
       ambientPlayer={ambientPlayer ?? createTestAmbientPlayer()}
+      musicPlayer={musicPlayer ?? createTestMusicPlayer()}
+      musicRepository={musicRepository ?? createTestMusicRepository()}
     >
       <NavigationProvider initialRoute={initialRoute}>{ui}</NavigationProvider>
     </AppProviders>,

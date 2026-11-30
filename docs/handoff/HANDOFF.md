@@ -4,16 +4,17 @@
 
 ## §0 常驻指针
 
-- Captured at：2026-11-11 15:10
+- Captured at：2026-11-30 20:20
 - PROJECT_PHASE：**DEVELOP**
 - PLAN_VERSION：以 `docs/pm/PRODUCT_PLAN_V1.3.md` 为需求真源（V1.3，READINESS **91**，GATE **APPROVED**，DEV_BASELINE **V1.3**）
 - CHANGE_REQUEST：**NONE**
-- Stage ID：`stretch-app-v11-ambient`
+- Stage ID：`stretch-app-v14-audio-sides`
 - 剩 P0：P0-5 native R004-R006 / R022-R034（FGS / Doze / Android 版本矩阵）待排期
 - 架构与构建事实：`docs/architecture-facts.md`
 - 风险：`docs/risks.md`
 - 踩坑真源：根 `经验一句话.md`（本项目惯例，等价于 agent.md）
-- 本轮复盘结论：`经验一句话.md` 的 2026-11-11 条目 + `docs/risks.md`
+- 断链提醒：根 `USER_MODEL_OVERRIDE.md` 是指向 000 治理仓库旧路径的软链，当前已断；恢复读盘读不到时按缺失处理并提醒用户修链。
+- 本轮复盘结论：`docs/retrospective/2026-11-30-阶段复盘-1.4.1-背景音乐与分侧添加.md` + `经验一句话.md` 的 2026-11-30 条目 + `docs/risks.md` R1/R3/R4/R10
 
 ### 恢复读盘（全体系唯一顺序）
 
@@ -21,40 +22,43 @@
 
 ## §1 当前进展
 
-- **原生 App**：1.2.0(3) 已覆盖安装并启动确认（Redmi Note 12T Pro / Note 11 5G / Note 12 Pro 三台），无崩溃、无 ANR；已登记版本台账（commit `78a0787-dirty`）。
-- **PWA**：过渡/休息已按原版规则建模落地（9 条流程总时长与原版逐条差值 0，合计 3415s，384 条过渡语音）；英文界面桌面名已本地化（`Stretch Cues`，真机实测无截断）。线上 HEAD `22f5dbc`，SW `stretch-pwa-v7`。
-- 两条产物链**互不包含**：PWA 的过渡/休息与英文名改动**未进入 APK**（详见 `docs/risks.md` R1）。
+- **原生 App 1.4.1(10)** 已覆盖安装 Redmi Note 12T Pro（无线 adb），启动与流程运行正常；1.4.0 背景音乐与 1.4.1 分侧添加/运行页音乐控制/循环修复都在包内。
+- **背景音乐**：内置 5 首 mp3（`assets/music/`），列表循环；播报时音量自动 ×0.25，结束恢复；音量 0–100%；运行页内可直接开关与调音量；支持导入 mp3 到沙盒并单曲删除；开启音乐时「倒计时背景音」不播放。
+- **快速输入分侧**：`全身` / `单侧（左 + 右）` 两个添加按钮，单侧自动生成（左）（右）两步并配对，已带左右后缀不重复，多行按同一方式展开。
+- **回归**：`npx tsc --noEmit` 通过；`npx jest` 60 套件 / 481 用例全绿；真机验证列表切歌（BBoom → Flowers）、暂停/继续、开关与音量、运行页底部按钮不被系统栏遮挡。
+- **PWA 未动**：仍为 2026-11-11 线上 HEAD `22f5dbc`、SW `stretch-pwa-v7`。
 
 ## §2 下一步
 
-1. 待用户决定：是否把 PWA 的过渡/休息改动**重打包进原生 APK**（需 bump versionCode，出包前先 `npx expo prebuild --platform android`）。
-2. 待用户决定：`web/` 是否纳入 git 跟踪（当前整目录 untracked，改动无历史）。
+1. 用户说「软件登记」时，把 1.4.1(10) 登记进版本台账，并纠正 `VERSION.md` 的旧路径。
+2. 等用户明确指令后再 commit / push（本轮全部改动仍在工作区）。
+3. PWA 是否对齐 APK 本轮新增（音乐、分侧添加）等用户拍板。
+4. 「运行页可滚动」改动尚未在 Note 11 5G 小屏回归，需要时补一轮。
 
 ## §3 未完成
 
+- 1.4.1 未登记版本台账；`VERSION.md` 仍为 1.3.4(8)、包路径仍是迁移前旧路径。
+- 本轮未 commit / 未 push（§4 红线 4：须用户明确指令）。
+- TASK-017 背景音试听按钮仍挂起；现有背景音乐上线后是否还需要，由用户定。
 - P0-5 native hardening（R004 起）未开工，建议单开 Wave。
-- TASK-017 背景音试听按钮：已实现未收口，挂起。
-- 版本台账中包路径仍指向旧目录 `/Users/zzymima0000/Developer/coding/1.Active/...`，与现路径 `/Volumes/项目归档/...` 不一致，待下次登记时纠正（`docs/risks.md` R3）。
-- 本轮复盘产物已提交并推 main：`addf965`（含 `web/` 首次入仓）；仅 `.trae-html-share-packages/` 仍未跟踪（工具产物，不属项目）。
-- 待用户回复：自动化候选 A1、skill 候选 S1（见本轮复盘对话）。
-- 治理门禁存量红（非本轮引入，`node scripts/model/check-ledger.mjs docs/model` 可复现）：两账 result 漂移 8 处、`docs/qa/产品验收追踪矩阵.md` 缺失导致 `ACCEPTED-BLOCK`、`PRODUCT_PLAN_V1.3` 缺「APP 基础能力声明」（`APP-BASELINE-MISSING`）。
+- 治理门禁存量红未处理（两账 result 漂移 8 处、`docs/qa/产品验收追踪矩阵.md` 缺失、`PRODUCT_PLAN_V1.3` 缺「APP 基础能力声明」），`node scripts/model/check-ledger.mjs docs/model` 可复现。
+- `.trae-html-share-packages/` 仍未跟踪（工具产物，不属项目）。
 
 ## §4 红线
 
 1. 所有 adb 命令必须带 `-s <serial>`；多台在线，不带会打错机器。
-2. 真机功能验收只用 Redmi Note 12 Pro（`indq5xfi6hovay4d`）；其余设备不经点名不做功能验收。
+2. 功能验收只用用户当次点名的设备；2026-11-30 起为 Redmi Note 12T Pro（无线），不再默认 Note 12 Pro。
 3. 覆盖安装只用 `adb install -r`，禁 `uninstall` / `pm clear` / `-d` 降级。
 4. commit / push 必须用户明确指令。
-5. 出包前必须 `npx expo prebuild --platform android`，否则按旧 versionCode 打包。
-6. 排查「没声音」顺：`tts_default_synth` → 录屏/投屏进程 → USB 线。
-7. 设备序列号不进报告正文，用「设备序号 + 型号」指代。
+5. 出包必须让 `app.json` 与 `android/app/build.gradle` 两处 versionCode 一致（或先 prebuild），出包后 `dumpsys package` 回读版本。
+6. 运行页新增常驻控件必须核对底部系统导航栏安全区，并用 `uiautomator` bounds 验收按钮可点。
+7. 排查「没声音」顺：`tts_default_synth` → 录屏/投屏进程 → USB 线。
+8. 设备序列号不进报告正文，用「设备序号 + 型号」指代。
 
 ## §5 三日流水
 
-- **2026-11-11**：PWA 过渡/休息补全并部署（`8f47402`），英文桌面名（`22f5dbc`），真机验证桌面标签完整；三机 APK 1.2.0(3) 广播推送 + 启动确认 + 版本台账登记；阶段复盘。
-- **2026-11-10**：过渡/休息建模与语音生成（384 条），`SEED_VERSION` 递增，SW 升 v7。
-- **2026-11-09**：`78a0787` 接入当前版本真实界面截图（原生 APK 最后一次构建基线为 10-27）。
+- **2026-11-30**：1.4.0 背景音乐（内置 5 首、列表循环、播报闪避、导入）→ 1.4.1（运行页音乐控制行、循环漏事件修复、快速输入全身/单侧）；真机（Note 12T Pro 无线）验证；阶段复盘。
 
 ## §6 接续提示词
 
-先读本文件 §0–§6 与 `docs/architecture-facts.md`、`docs/risks.md`，再按 §2 等我拍板要不要把过渡/休息打进 APK。
+先读本文件 §0–§6 与 `docs/architecture-facts.md`、`docs/risks.md`；1.4.1 已装机但未提交、未登记台账，按 §2 等我拍板。

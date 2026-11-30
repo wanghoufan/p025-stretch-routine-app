@@ -4,6 +4,7 @@ import { createSnapshot } from '../../../domain/session/SessionSnapshot';
 import type { RoutineStep } from '../../../domain/routine/RoutineStep';
 import { ADD_TIME_MS } from '../../../domain/routine/constants';
 import { RunnerError } from '../../../shared/errors';
+import { normalizeTimeScale } from '../../settings/timeScale';
 import { phaseElapsedMs, phaseTotalMs, plannedCompletedMsBefore } from './runnerTime';
 import {
   settleCompletedPhase,
@@ -68,6 +69,11 @@ export interface StartRunnerInput {
   bootCount: number;
   /** Training type frozen at start (HD-1/HD-5); null = 未分类. */
   trainingTypeId?: string | null;
+  /**
+   * 「时光流速」 in effect at start. Any value other than 1× marks the run as a
+   * test run, which is never counted in the statistics.
+   */
+  timeScale?: number;
 }
 
 /** Start a routine at step 0 (SPEC US1 scenario 1). */
@@ -104,7 +110,8 @@ export function startRunner(input: StartRunnerInput): RunnerResult {
     updatedAtWallMs: input.wallMs,
     bootCount: input.bootCount,
     trainingTypeId: input.trainingTypeId ?? null,
-    statsEligible: true,
+    // A scale above 1× is a test run: it must never reach the statistics.
+    statsEligible: normalizeTimeScale(input.timeScale ?? 1) === 1,
     statsTotalStepMs: 0,
     statsStepLedger: {},
     snapshotVersion: snapshot.version,
@@ -125,6 +132,7 @@ export function advanceRunner(
   session: ActiveSession,
   steps: readonly RoutineStep[],
   nowElapsedMs: number,
+  timeScale = 1,
 ): RunnerResult {
   if (steps.length === 0 || !isRunning(session.state)) {
     return { session, events: [], settled: [] };
@@ -137,7 +145,7 @@ export function advanceRunner(
 
   while (batches.length < guard && isRunning(current.state)) {
     const total = phaseTotalMs(current);
-    const elapsed = phaseElapsedMs(current, nowElapsedMs);
+    const elapsed = phaseElapsedMs(current, nowElapsedMs, timeScale);
     if (elapsed < total) {
       break;
     }
@@ -164,6 +172,7 @@ export function advanceRunner(
           nowElapsedMs,
           completedPhaseMs,
           keepPaused: false,
+          timeScale,
         });
         batch.push({
           type: 'TRANSITION_STARTED',
@@ -177,6 +186,7 @@ export function advanceRunner(
           nowElapsedMs,
           completedPhaseMs,
           keepPaused: false,
+          timeScale,
         });
         batch.push({ type: 'STEP_STARTED', stepIndex: nextIndex, suppressed: false });
       } else {
@@ -196,6 +206,7 @@ export function advanceRunner(
           nowElapsedMs,
           completedPhaseMs,
           keepPaused: false,
+          timeScale,
         });
         batch.push({ type: 'STEP_STARTED', stepIndex: targetIndex, suppressed: false });
       }
@@ -268,6 +279,7 @@ function applyPrevious(
   session: ActiveSession,
   steps: readonly RoutineStep[],
   nowElapsedMs: number,
+  timeScale = 1,
 ): RunnerResult {
   const targetIndex = session.currentStepIndex - 1;
   if (targetIndex < 0) {
@@ -277,12 +289,13 @@ function applyPrevious(
   // The abandoned phase settles its actual elapsed part first (a transition
   // settles nothing); the restarted step then accumulates afresh, and both
   // passes add up under the same ledger key.
-  const abandoned = settleCurrentPhase(session, nowElapsedMs);
+  const abandoned = settleCurrentPhase(session, nowElapsedMs, timeScale);
   const next = startStepPhase(abandoned.session, steps, targetIndex, {
     overflowMs: 0,
     nowElapsedMs,
     completedPhaseMs: plannedCompletedMsBefore(steps, targetIndex),
     keepPaused: isPaused(session.state),
+    timeScale,
   });
   return {
     session: next,
@@ -296,13 +309,14 @@ function applySkip(
   session: ActiveSession,
   steps: readonly RoutineStep[],
   nowElapsedMs: number,
+  timeScale = 1,
 ): RunnerResult {
   const keepPaused = isPaused(session.state);
   // A skipped step counts only the part actually run; a skipped transition
   // counts nothing ("stop waiting" is not action time).
-  const abandoned = settleCurrentPhase(session, nowElapsedMs);
+  const abandoned = settleCurrentPhase(session, nowElapsedMs, timeScale);
   const base = abandoned.session;
-  const elapsedContribMs = phaseElapsedMs(base, nowElapsedMs);
+  const elapsedContribMs = phaseElapsedMs(base, nowElapsedMs, timeScale);
   const completedPhaseMs = base.completedPhaseMs + elapsedContribMs;
 
   // Skipping during a transition means "stop waiting, start the prepared step".
@@ -324,6 +338,7 @@ function applySkip(
     nowElapsedMs,
     completedPhaseMs,
     keepPaused,
+    timeScale,
   });
   return {
     session: next,
@@ -341,8 +356,9 @@ export function applyRunnerControl(
   steps: readonly RoutineStep[],
   control: RunnerControl,
   nowElapsedMs: number,
+  timeScale = 1,
 ): RunnerResult {
-  const ticked = advanceRunner(session, steps, nowElapsedMs);
+  const ticked = advanceRunner(session, steps, nowElapsedMs, timeScale);
   const base = ticked.session;
   const events = [...ticked.events];
   const settled = [...ticked.settled];
@@ -353,7 +369,7 @@ export function applyRunnerControl(
 
     case 'RESUME': {
       const resumed = applyResume(base, nowElapsedMs);
-      const afterResume = advanceRunner(resumed, steps, nowElapsedMs);
+      const afterResume = advanceRunner(resumed, steps, nowElapsedMs, timeScale);
       return {
         session: afterResume.session,
         events: [...events, ...afterResume.events],
@@ -368,7 +384,7 @@ export function applyRunnerControl(
       if (!isActive(base.state)) {
         return { session: base, events, settled };
       }
-      const result = applyPrevious(base, steps, nowElapsedMs);
+      const result = applyPrevious(base, steps, nowElapsedMs, timeScale);
       return { session: result.session, events: [...events, ...result.events], settled: [...settled, ...result.settled] };
     }
 
@@ -376,7 +392,7 @@ export function applyRunnerControl(
       if (!isActive(base.state)) {
         return { session: base, events, settled };
       }
-      const result = applySkip(base, steps, nowElapsedMs);
+      const result = applySkip(base, steps, nowElapsedMs, timeScale);
       return { session: result.session, events: [...events, ...result.events], settled: [...settled, ...result.settled] };
     }
 
@@ -386,7 +402,7 @@ export function applyRunnerControl(
       }
       // Stopping mid-phase counts the partial step time (HD-2=A); a
       // transition contributes nothing.
-      const stopped = settleCurrentPhase(base, nowElapsedMs);
+      const stopped = settleCurrentPhase(base, nowElapsedMs, timeScale);
       return {
         session: stopSession(stopped.session, nowElapsedMs),
         events: [...events, { type: 'STOPPED' }],

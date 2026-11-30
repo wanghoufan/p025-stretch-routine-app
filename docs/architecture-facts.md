@@ -6,7 +6,7 @@
 
 | 产物 | 位置 | 说明 |
 |---|---|---|
-| 原生 APK | `android/app/build/outputs/apk/release/app-release.apk` | Expo SDK 57 + RN 0.86.3 + TS + 本地 SQLite + TTS；包名 `com.stretchroutine.v1`；当前 1.2.0(3) |
+| 原生 APK | `android/app/build/outputs/apk/release/app-release.apk` | Expo SDK 57 + RN 0.86.3 + TS + 本地 SQLite + TTS；包名 `com.stretchroutine.v1`；当前 1.4.1(10)（2026-11-30） |
 | PWA | `web/`（原生 ES Modules，无构建） | 部署到 GitHub Pages `wanghoufan/p025-stretch-cues-pwa`，线上 `https://wanghoufan.github.io/p025-stretch-cues-pwa/` |
 
 - **两条链互不包含**：改 `web/` 不会进入 APK；改 `src/` 不会进入 PWA。判断「最新版」必须先确定说的是哪一条。
@@ -16,7 +16,7 @@
 
 - 本地真链 `~/android-toolchain/`（JDK 17 + Android SDK，android-36 / build-tools 35+36 / NDK 27.1.12297006）；出包前设 `JAVA_HOME`、`ANDROID_HOME`。
 - **出包前必须 `npx expo prebuild --platform android` 再 gradle**：`android/` 已存在时 `expo run:android` 不重跑 prebuild，否则按旧 versionCode 打包，表现为「修复没生效」。
-- `versionCode` 真源是 `app.json`；手改 `android/app/build.gradle` 会被 prebuild 覆盖。
+- `versionCode` 真源是 `app.json`；手改 `android/app/build.gradle` 会被 prebuild 覆盖。**不 prebuild 时**必须同时改 `app.json` 与 `android/app/build.gradle`，出包后用 `dumpsys package` 回读版本；本轮 1.4.1 即两处同改后直接 gradle 出包，版本正确。
 - 产物按惯例拷成 `releases/stretch-routine-vX.Y.Z-local.apk`（`releases/` 被 git 忽略）。
 
 ## 3. 数据层（原生）
@@ -41,6 +41,7 @@
 - `web/index.html` + `js/{app,seed,i18n,voice}.js` + `styles.css` + `sw.js` + `audio/` + `voice-samples/`。
 - 存储：IndexedDB（routines / history / settings / meta）。
 - Service Worker 预缓存：当前 `stretch-pwa-v7`；新增静态资源必须同步进 ASSETS 并升 cache 版本。
+- 线上 PWA HEAD（2026-11-11）：`22f5dbc`。
 - 语音：8 音色（zh: xiaoxiao/xiaoyi/yunxi/yunjian；en: aria/jenny/guy/andrew），由 `.local/gen_audio_edge.py` 用 edge-tts 生成。
 - manifest 本地化：`manifest.webmanifest`（中文 `拉伸播报·pwa`）+ `manifest.en.webmanifest`（英文 `Stretch Cues`）；`index.html` 的 `link#manifest-link` 由 `app.js` 按界面语言切换，同时改 `apple-mobile-web-app-title` 与 `document.title`。
 
@@ -58,7 +59,17 @@
 
 ## 8. 设备口径
 
-- 现行真机验收：Redmi Note 12 Pro（`indq5xfi6hovay4d`，Android 14）。
-- 其余在线设备：Redmi Note 12T Pro（`UKCESWB67PUO7LPB`）、Redmi Note 11 5G（`WGBMXWDIAIFMPFCQ`）。
+- 2026-11-30 用户改口径：本轮真机验收用 **Redmi Note 12T Pro**（无线 adb，端口 5555）。
+- 其余在线设备：Redmi Note 12 Pro、Redmi Note 11 5G；未点名不做功能验收。
 - 所有 adb 命令必须带 `-s`（多设备在线）。
 - HyperOS 装机：USB 安装确认框等倒计时走完再点「继续安装」。
+
+## 9. 背景音乐与音量（2026-11-30）
+
+- 内置歌曲：`assets/music/*.mp3`（5 首，约 18.5MB），由 `scripts/audio/generate-music-registry.mjs` 生成静态表 `src/services/music/builtinTracks.ts`（Metro 只认静态 require）。
+- 播放：`MusicService` 按 `RunnerState` 起停；列表循环；单曲失败自动跳下一首；`expoAudioMusicPlayer` 用「`didJustFinish` + 每秒 currentTime/duration 看门狗」双判尾，下一首在 `setTimeout(0)` 启动，换源后 600ms 内忽略旧结束状态。
+- 闪避：`TtsService.subscribeSpeaking` 在播报开始把音乐音量乘 0.25，结束恢复。
+- 导入：`expo-document-picker` 选音频 → `expo-file-system` 复制到沙盒 `documents/music/` → 索引 `library.json`；不申请存储权限。
+- 音量与开关：设置页「背景音乐」小节 + 运行页 `RunnerMusicControls` 一行内联控制；两者都写同一份全局设置。
+- 优先级：背景音乐开启时「倒计时背景音」不播放（避免两层循环叠音）。
+- 运行页：为容纳音乐控制行改为可滚动，主卡片留白收紧；新增常驻控件必须核对系统导航栏安全区。

@@ -5,6 +5,7 @@ import { colors, radius, spacing } from '../../../shared/theme';
 import { AppButton } from '../../../shared/components/AppButton';
 import { ActionIconTile } from '../../../shared/components/ActionIconTile';
 import { sceneIconFor } from '../../../shared/assets/actionIcons';
+import { localizedBuiltinName } from '../../../shared/builtinNames';
 import { useLanguage } from '../../../app/providers/LanguageContext';
 
 export function RoutineCard({
@@ -22,8 +23,11 @@ export function RoutineCard({
   badge?: string;
   scene?: string;
 }) {
-  const { t } = useLanguage();
-  const meta = t('detail.stepCount', { count: summary.stepCount, duration: formatDuration(summary.totalDurationSec) });
+  const { language, t } = useLanguage();
+  const meta = t('detail.stepCount', {
+    count: summary.stepCount,
+    duration: formatDuration(summary.totalDurationSec, language),
+  });
 
   return (
     <View style={styles.card}>
@@ -32,7 +36,7 @@ export function RoutineCard({
         <View style={styles.info}>
         <View style={styles.titleRow}>
           <Text style={styles.name} maxFontSizeMultiplier={1.5} accessibilityRole="header">
-            {summary.name}
+            {localizedBuiltinName(summary.name, language)}
           </Text>
           {badge ? (
             <Text

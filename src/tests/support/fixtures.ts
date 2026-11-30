@@ -4,6 +4,9 @@ import { createSequentialIdGenerator } from '../../shared/utils/id';
 import type { TtsSpeaker } from '../../services/tts/ttsService';
 import type { AmbientPlayer } from '../../services/audio/ambientAudioService';
 import type { AmbientSoundOption } from '../../features/settings/ambientSound';
+import type { MusicPlayerPort } from '../../services/music/musicPlayer';
+import type { MusicLibraryRepository } from '../../services/music/musicLibraryRepository';
+import type { MusicTrack } from '../../services/music/musicTrack';
 
 /** Build ordered routine steps from a compact table. */
 export function makeSteps(
@@ -86,4 +89,92 @@ export function createTestAmbientPlayer(): RecordingAmbientPlayer {
     },
   };
   return player;
+}
+
+export interface RecordingMusicPlayer extends MusicPlayerPort {
+  /** Every started track, in order, with the volume handed to the player. */
+  plays: { trackId: string; volume: number }[];
+  volumes: number[];
+  resumes: number;
+  pauses: number;
+  disposed: boolean;
+  /** Simulate the current song reaching its natural end. */
+  finishCurrent(): void;
+  /** Simulate a load/playback failure for the current song. */
+  failCurrent(error?: unknown): void;
+}
+
+/** Music double: records calls, creates no player, touches no native audio. */
+export function createTestMusicPlayer(): RecordingMusicPlayer {
+  let handlers: { onEnded: () => void; onError: (error: unknown) => void } | null = null;
+  const player: RecordingMusicPlayer = {
+    plays: [],
+    volumes: [],
+    resumes: 0,
+    pauses: 0,
+    disposed: false,
+    play(track, options) {
+      player.plays.push({ trackId: track.id, volume: options.volume });
+      player.volumes.push(options.volume);
+      handlers = { onEnded: options.onEnded, onError: options.onError };
+    },
+    resume() {
+      player.resumes += 1;
+    },
+    pause() {
+      player.pauses += 1;
+    },
+    setVolume(volume) {
+      player.volumes.push(volume);
+    },
+    dispose() {
+      player.disposed = true;
+    },
+    finishCurrent() {
+      const active = handlers;
+      handlers = null;
+      active?.onEnded();
+    },
+    failCurrent(error = new Error('test music failure')) {
+      const active = handlers;
+      handlers = null;
+      active?.onError(error);
+    },
+  };
+  return player;
+}
+
+export interface TestMusicRepository extends MusicLibraryRepository {
+  imported: MusicTrack[];
+}
+
+/** In-memory music library double: no file system, no DocumentPicker. */
+export function createTestMusicRepository(initial: MusicTrack[] = []): TestMusicRepository {
+  let tracks = [...initial];
+  return {
+    get imported() {
+      return tracks;
+    },
+    async loadImported() {
+      return [...tracks];
+    },
+    async importFiles(candidates) {
+      const base = tracks.length;
+      const added = candidates.map((candidate, index) => {
+        const track: MusicTrack = {
+          id: `imported-${base + index + 1}`,
+          title: candidate.name.replace(/\.mp3$/i, ''),
+          artist: '',
+          source: 'imported',
+          uri: `file:///test/${candidate.name}`,
+        };
+        return track;
+      });
+      tracks = [...tracks, ...added];
+      return { added, failed: [] };
+    },
+    async remove(track) {
+      tracks = tracks.filter((item) => item.id !== track.id);
+    },
+  };
 }

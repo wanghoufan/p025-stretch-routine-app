@@ -9,6 +9,12 @@ import {
   normalizeAmbientSound,
   type AmbientSoundOption,
 } from './ambientSound';
+import {
+  DEFAULT_VOICE_BY_LANGUAGE,
+  normalizeVoice,
+  type VoiceId,
+} from '../../services/audio/voices';
+import { DEFAULT_TIME_SCALE, normalizeTimeScale } from './timeScale';
 import type { Language } from '../../shared/i18n';
 
 export const APP_LANGUAGE_STORAGE_KEY = 'app_language';
@@ -31,6 +37,12 @@ export interface AppSettings {
   ttsEnabled: boolean;
   /** Device speech rate multiplier. */
   speechRate: number;
+  /** Speech output volume 0..1 (applies to offline clips and system speech). */
+  speechVolume: number;
+  /** Background music switch; on by default, the user can always turn it off. */
+  musicEnabled: boolean;
+  /** Background music volume 0..1, before ducking. */
+  musicVolume: number;
   /** Optional "5 秒后开始下一个" warning cue. */
   countdownWarningEnabled: boolean;
   countdownWarningSec: number;
@@ -40,6 +52,18 @@ export interface AppSettings {
   defaultTransitionSec: number;
   /** Global countdown background loop (TASK-011); `silent` plays nothing. */
   ambientSound: AmbientSoundOption;
+  /** Offline cue voice for Chinese playback (task C). */
+  zhVoice: VoiceId;
+  /** Offline cue voice for English playback (task C). */
+  enVoice: VoiceId;
+  /**
+   * Test-only time scale (2026-11-12): 1× / 2× / 6× / 10×.
+   *
+   * Multiplies the runner's authoritative clock (not the speech). Any value
+   * above 1× makes the session a test run: it is shown as 「测试模式」 and is
+   * never counted in the training statistics.
+   */
+  timeScale: number;
   /** Interface language; undefined falls back to the default (zh). */
   app_language?: Language;
 }
@@ -47,17 +71,29 @@ export interface AppSettings {
 export const SPEECH_RATE_MIN = 0.5;
 export const SPEECH_RATE_MAX = 2;
 export const SPEECH_RATE_STEP = 0.1;
+export const SPEECH_VOLUME_MIN = 0;
+export const SPEECH_VOLUME_MAX = 1;
+export const SPEECH_VOLUME_STEP = 0.1;
+export const MUSIC_VOLUME_MIN = 0;
+export const MUSIC_VOLUME_MAX = 1;
+export const MUSIC_VOLUME_STEP = 0.1;
 export const COUNTDOWN_WARNING_MIN_SEC = 3;
 export const COUNTDOWN_WARNING_MAX_SEC = 15;
 
 export const DEFAULT_SETTINGS: AppSettings = {
   ttsEnabled: true,
   speechRate: 1,
+  speechVolume: 1,
+  musicEnabled: true,
+  musicVolume: 0.5,
   countdownWarningEnabled: true,
   countdownWarningSec: 5,
   defaultDurationSec: DEFAULT_STEP_DURATION_SEC,
   defaultTransitionSec: DEFAULT_TRANSITION_SEC,
   ambientSound: DEFAULT_AMBIENT_SOUND,
+  zhVoice: DEFAULT_VOICE_BY_LANGUAGE.zh,
+  enVoice: DEFAULT_VOICE_BY_LANGUAGE.en,
+  timeScale: DEFAULT_TIME_SCALE,
 };
 
 function clampNumber(value: number, min: number, max: number, fallback: number): number {
@@ -73,6 +109,15 @@ export function normalizeSettings(input: Partial<AppSettings> = {}): AppSettings
     ttsEnabled: input.ttsEnabled ?? DEFAULT_SETTINGS.ttsEnabled,
     speechRate:
       Math.round(clampNumber(input.speechRate ?? NaN, SPEECH_RATE_MIN, SPEECH_RATE_MAX, DEFAULT_SETTINGS.speechRate) * 10) / 10,
+    speechVolume:
+      Math.round(
+        clampNumber(input.speechVolume ?? NaN, SPEECH_VOLUME_MIN, SPEECH_VOLUME_MAX, DEFAULT_SETTINGS.speechVolume) * 10,
+      ) / 10,
+    musicEnabled: input.musicEnabled ?? DEFAULT_SETTINGS.musicEnabled,
+    musicVolume:
+      Math.round(
+        clampNumber(input.musicVolume ?? NaN, MUSIC_VOLUME_MIN, MUSIC_VOLUME_MAX, DEFAULT_SETTINGS.musicVolume) * 10,
+      ) / 10,
     countdownWarningEnabled: input.countdownWarningEnabled ?? DEFAULT_SETTINGS.countdownWarningEnabled,
     countdownWarningSec: Math.round(
       clampNumber(
@@ -85,6 +130,9 @@ export function normalizeSettings(input: Partial<AppSettings> = {}): AppSettings
     defaultDurationSec: clampDuration(input.defaultDurationSec ?? DEFAULT_SETTINGS.defaultDurationSec),
     defaultTransitionSec: clampTransition(input.defaultTransitionSec ?? DEFAULT_SETTINGS.defaultTransitionSec),
     ambientSound: normalizeAmbientSound(input.ambientSound),
+    zhVoice: normalizeVoice('zh', input.zhVoice),
+    enVoice: normalizeVoice('en', input.enVoice),
+    timeScale: normalizeTimeScale(input.timeScale),
     app_language: normalizeLanguage(input.app_language),
   };
 }
@@ -94,11 +142,17 @@ export function settingsToRecord(settings: AppSettings): Record<string, string> 
   return {
     ttsEnabled: String(settings.ttsEnabled),
     speechRate: String(settings.speechRate),
+    speechVolume: String(settings.speechVolume),
+    musicEnabled: String(settings.musicEnabled),
+    musicVolume: String(settings.musicVolume),
     countdownWarningEnabled: String(settings.countdownWarningEnabled),
     countdownWarningSec: String(settings.countdownWarningSec),
     defaultDurationSec: String(settings.defaultDurationSec),
     defaultTransitionSec: String(settings.defaultTransitionSec),
     ambientSound: settings.ambientSound,
+    zhVoice: settings.zhVoice,
+    enVoice: settings.enVoice,
+    timeScale: String(settings.timeScale),
     ...(settings.app_language ? { [APP_LANGUAGE_STORAGE_KEY]: settings.app_language } : {}),
   };
 }
@@ -136,6 +190,18 @@ export function settingsFromRecord(record: Record<string, string>): AppSettings 
   if (speechRate !== undefined) {
     partial.speechRate = speechRate;
   }
+  const speechVolume = parseNumber(record.speechVolume);
+  if (speechVolume !== undefined) {
+    partial.speechVolume = speechVolume;
+  }
+  const musicEnabled = parseBoolean(record.musicEnabled);
+  if (musicEnabled !== undefined) {
+    partial.musicEnabled = musicEnabled;
+  }
+  const musicVolume = parseNumber(record.musicVolume);
+  if (musicVolume !== undefined) {
+    partial.musicVolume = musicVolume;
+  }
   const countdownWarningSec = parseNumber(record.countdownWarningSec);
   if (countdownWarningSec !== undefined) {
     partial.countdownWarningSec = countdownWarningSec;
@@ -150,6 +216,11 @@ export function settingsFromRecord(record: Record<string, string>): AppSettings 
   }
   // `normalizeAmbientSound` already falls back for unknown / missing values.
   partial.ambientSound = normalizeAmbientSound(record.ambientSound);
+  partial.zhVoice = normalizeVoice('zh', record.zhVoice);
+  partial.enVoice = normalizeVoice('en', record.enVoice);
+  // `normalizeTimeScale` falls back to 1× for a missing/unknown value, so an
+  // install that predates the setting simply keeps normal speed.
+  partial.timeScale = normalizeTimeScale(parseNumber(record.timeScale));
   partial.app_language = normalizeLanguage(record[APP_LANGUAGE_STORAGE_KEY]);
   return normalizeSettings(partial);
 }

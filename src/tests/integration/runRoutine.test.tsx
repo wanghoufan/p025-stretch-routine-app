@@ -66,11 +66,12 @@ describe('US1 自动播放到完成 (T046)', () => {
       sessionCount: 1,
     });
 
-    // Cues were spoken in playback order: start, next-up, start, start, complete.
+    // Cues were spoken in playback order: start, next-up, go, start, complete.
+    // B is named once by its transition, so its start cue is only "开始".
     expect(speaker.spoken).toEqual([
       'A，10秒',
-      '下一个，B',
-      'B，20秒',
+      '时间到。下一个，B',
+      '开始',
       'C，30秒',
       '流程完成',
     ]);

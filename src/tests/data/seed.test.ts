@@ -87,12 +87,13 @@ describe('first-launch seed library (TASK-005)', () => {
     expect(summaries.map((summary) => summary.name).sort()).toEqual(
       [...SEED_ROUTINES.map((definition) => definition.name)].sort(),
     );
-    // Stretch/warm-up templates keep the 30s/5s defaults; core templates use
-    // their own rest (45/30/20) expressed as transition seconds.
+    // Stretch/warm-up templates keep the 30s duration and rest 7s (was 5s
+    // before 2026-11-12); core templates use their own rest (45/30/20)
+    // expressed as transition seconds.
     expect(
       summaries
         .filter((summary) => !summary.name.includes('核心'))
-        .every((summary) => summary.defaultDurationSec === 30 && summary.defaultTransitionSec === 5),
+        .every((summary) => summary.defaultDurationSec === 30 && summary.defaultTransitionSec === 7),
     ).toBe(true);
     expect(summaries.find((summary) => summary.name === '初级核心')?.defaultTransitionSec).toBe(45);
     expect(summaries.find((summary) => summary.name === '中级核心')?.defaultTransitionSec).toBe(30);
@@ -106,30 +107,31 @@ describe('first-launch seed library (TASK-005)', () => {
 
     const morning = summaries.find((summary) => summary.name === '晨起全身拉伸');
     expect(morning?.stepCount).toBe(10);
-    // 10 steps x 30s + 9 transitions x 5s.
-    expect(morning?.totalDurationSec).toBe(345);
+    // 10 steps x 30s + 9 transitions x 7s.
+    expect(morning?.totalDurationSec).toBe(363);
 
     const evening = summaries.find((summary) => summary.name === '跑后下肢放松');
     expect(evening?.stepCount).toBe(9);
-    expect(evening?.totalDurationSec).toBe(310);
+    // 9 steps x 30s + 8 transitions x 7s.
+    expect(evening?.totalDurationSec).toBe(326);
 
     // Renamed + lengthened office template (TASK-012): 5 + 腰背 4 + 臀腿 3.
     const office = summaries.find((summary) => summary.name === '办公室久坐放松');
     expect(office?.stepCount).toBe(21);
-    expect(office?.totalDurationSec).toBe(730);
+    expect(office?.totalDurationSec).toBe(770);
     expect(summaries.find((summary) => summary.name === '办公室肩颈放松')).toBeUndefined();
 
     const bedtime = summaries.find((summary) => summary.name === '睡前全身放松');
     expect(bedtime?.stepCount).toBe(10);
-    expect(bedtime?.totalDurationSec).toBe(345);
+    expect(bedtime?.totalDurationSec).toBe(363);
     const warmup = summaries.find((summary) => summary.name === '5分钟快速热身');
     expect(warmup?.stepCount).toBe(9);
-    expect(warmup?.totalDurationSec).toBe(310);
+    expect(warmup?.totalDurationSec).toBe(326);
 
     // New templates.
     const desk = summaries.find((summary) => summary.name === '久坐办公族拉伸');
     expect(desk?.stepCount).toBe(20);
-    expect(desk?.totalDurationSec).toBe(695);
+    expect(desk?.totalDurationSec).toBe(733);
     const beginner = summaries.find((summary) => summary.name === '初级核心');
     expect(beginner?.stepCount).toBe(3);
     expect(beginner?.totalDurationSec).toBe(180);
@@ -178,7 +180,8 @@ describe('first-launch seed library (TASK-005)', () => {
       'none',
     ]);
     expect(loadedMorning?.steps.every((step) => step.durationSec === 30)).toBe(true);
-    expect(loadedMorning?.steps.every((step) => step.transitionSec === 5)).toBe(true);
+    // 2026-11-12: shipped routines rest 7s between steps (was 5s).
+    expect(loadedMorning?.steps.every((step) => step.transitionSec === 7)).toBe(true);
 
     // Bilateral actions expand into pairs: same pairGroupId per action, shared
     // by left/right only, and a single action carries no pair at all.
@@ -321,7 +324,7 @@ describe('seed repair pass (TASK-009)', () => {
     );
     const restored = summaries.find((summary) => summary.name === '跑后下肢放松');
     expect(restored?.stepCount).toBe(9);
-    expect(restored?.totalDurationSec).toBe(310);
+    expect(restored?.totalDurationSec).toBe(326);
     const morning = summaries.find((summary) => summary.name === '晨起全身拉伸');
     expect(morning?.stepCount).toBe(10);
 

@@ -39,6 +39,7 @@ export interface SettledSegment {
 export function settledSegmentForCurrentPhase(
   session: ActiveSession,
   nowElapsedMs: number,
+  timeScale = 1,
 ): SettledSegment | null {
   if (!session.statsEligible) {
     return null;
@@ -46,7 +47,7 @@ export function settledSegmentForCurrentPhase(
   if (session.state !== 'RUNNING_STEP' && session.state !== 'PAUSED_STEP') {
     return null;
   }
-  const elapsed = phaseElapsedMs(session, nowElapsedMs);
+  const elapsed = phaseElapsedMs(session, nowElapsedMs, timeScale);
   const ms = Math.max(0, Math.min(elapsed, phaseTotalMs(session)));
   return { stepIndex: session.currentStepIndex, ms };
 }
@@ -81,8 +82,9 @@ export function applySettlement(
 export function settleCurrentPhase(
   session: ActiveSession,
   nowElapsedMs: number,
+  timeScale = 1,
 ): { session: ActiveSession; settled: SettledSegment | null } {
-  const segment = settledSegmentForCurrentPhase(session, nowElapsedMs);
+  const segment = settledSegmentForCurrentPhase(session, nowElapsedMs, timeScale);
   return { session: applySettlement(session, segment), settled: segment };
 }
 

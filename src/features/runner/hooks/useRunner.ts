@@ -3,6 +3,7 @@ import { useServices } from '../../../app/providers/ServicesContext';
 import { useSettings } from '../../../app/providers/SettingsContext';
 import { useSpeech } from '../../../app/providers/SpeechContext';
 import { useAmbientPlayer } from '../../../app/providers/AmbientContext';
+import { useMusic } from '../../../app/providers/MusicContext';
 import { AmbientAudioService } from '../../../services/audio/ambientAudioService';
 import {
   createAppStateVisibilitySource,
@@ -37,9 +38,10 @@ export interface UseRunnerResult {
 
 export function useRunner(options: UseRunnerOptions = {}): UseRunnerResult {
   const services = useServices();
-  const { settings } = useSettings();
+  const { settings, loading: settingsLoading } = useSettings();
   const { tts } = useSpeech();
   const ambientPlayer = useAmbientPlayer();
+  const { service: musicService } = useMusic();
 
   const visibilitySource = useMemo(
     () => options.visibilitySource ?? createAppStateVisibilitySource(),
@@ -63,15 +65,25 @@ export function useRunner(options: UseRunnerOptions = {}): UseRunnerResult {
       termination: services.termination,
       tts,
       ambient,
+      music: musicService,
       settings: settingsRef.current,
       history: services.history,
     });
-  }, [services, tts, ambientPlayer]);
+  }, [services, tts, ambientPlayer, musicService]);
 
   useEffect(() => {
-    void controller.load();
     return () => controller.dispose();
   }, [controller]);
+
+  useEffect(() => {
+    if (settingsLoading) {
+      // Recovery reads the stored timeline through the configured scale: wait
+      // for the persisted settings so a test run is not caught up at 1×.
+      return;
+    }
+    controller.setSettings(settingsRef.current);
+    void controller.load();
+  }, [controller, settingsLoading]);
 
   useEffect(() => {
     controller.setSettings(settings);

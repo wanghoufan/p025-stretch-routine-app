@@ -39,6 +39,12 @@ export interface RecoveryInput {
   currentBootCount: number;
   /** Last process exit signal (`ProcessTerminationProvider`). */
   termination: TerminationSignal;
+  /**
+   * 「时光流速」 currently configured. Recovery is where a background gap is
+   * caught up, so the stored real timestamps must be read with the same scale
+   * the session is running at. Defaults to 1×.
+   */
+  timeScale?: number;
 }
 
 export type RecoveryOutcome =
@@ -51,7 +57,7 @@ export type RecoveryOutcome =
   | { kind: 'discarded'; reason: string };
 
 export function recoverSession(input: RecoveryInput): RecoveryOutcome {
-  const { stored, nowElapsedMs, currentBootCount, termination } = input;
+  const { stored, nowElapsedMs, currentBootCount, termination, timeScale = 1 } = input;
 
   if (!stored) {
     return { kind: 'none' };
@@ -88,7 +94,7 @@ export function recoverSession(input: RecoveryInput): RecoveryOutcome {
 
   // A paused session does not advance while away; a running one catches up.
   const caughtUp = isRunning(stored.state)
-    ? advanceRunner(stored, steps, nowElapsedMs)
+    ? advanceRunner(stored, steps, nowElapsedMs, timeScale)
     : { session: stored, events: [] as RunnerEvent[] };
 
   const autoPlay = !isConservativeTermination(termination);

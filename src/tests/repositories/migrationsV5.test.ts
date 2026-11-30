@@ -82,7 +82,8 @@ describe('seed training-type backfill migration V5 (TASK-021-F1)', () => {
       await insertRoutine(db, `r${index}`, name, null);
     }
 
-    expect(await runMigrations(db)).toBe(5);
+    // The chain now runs past V5 (V6 re-times shipped rest); assert the head.
+    expect(await runMigrations(db)).toBe(latestSchemaVersion());
 
     const types = await typesByName(db);
     for (const [name, typeId] of V13_MAPPING) {
@@ -125,7 +126,7 @@ describe('seed training-type backfill migration V5 (TASK-021-F1)', () => {
     db.close();
   });
 
-  it('is idempotent: rerunning keeps version 5 and never re-types', async () => {
+  it('is idempotent: rerunning keeps the schema version and never re-types', async () => {
     const db = await createDatabaseAtVersion(4);
     await insertRoutine(db, 'r1', '晨起全身拉伸', null);
     await insertRoutine(db, 'r2', '5分钟快速热身', 'WARMUP');
@@ -135,8 +136,8 @@ describe('seed training-type backfill migration V5 (TASK-021-F1)', () => {
     await db.run("UPDATE routines SET training_type_id = NULL WHERE id = 'r2'");
     const again = await runMigrations(db);
 
-    expect(again).toBe(5);
-    expect(await getSchemaVersion(db)).toBe(5);
+    expect(again).toBe(latestSchemaVersion());
+    expect(await getSchemaVersion(db)).toBe(latestSchemaVersion());
     const types = await typesByName(db);
     expect(types.get('晨起全身拉伸')).toBe('STRETCH_RELAX');
     expect(types.get('5分钟快速热身')).toBeNull();
@@ -144,7 +145,7 @@ describe('seed training-type backfill migration V5 (TASK-021-F1)', () => {
     db.close();
   });
 
-  it.each([1, 2, 3])('upgrades a V%d database straight to V5 with seed rows typed', async (from) => {
+  it.each([1, 2, 3])('upgrades a V%d database straight to the latest schema with seed rows typed', async (from) => {
     const db = await createDatabaseAtVersion(from);
     // At V1/V2/V3 the routines table has no training_type_id column yet.
     await db.run(

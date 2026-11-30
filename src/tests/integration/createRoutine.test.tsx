@@ -123,4 +123,40 @@ describe('US2 快速创建流程 (T033)', () => {
 
     context.dispose();
   });
+
+  it('单侧添加自动生成左右两步并保持配对', async () => {
+    const context = await createTestContext();
+    const speaker = createTestSpeaker();
+    renderApp({ services: context.services, speaker });
+
+    await screen.findByText('还没有流程');
+    await press('home-new-routine');
+    await type('batch-input', '肩部拉伸');
+    await press('batch-add-sided');
+
+    await waitFor(() => {
+      expect(screen.getByText('动作顺序（共 2 个）')).toBeTruthy();
+    });
+    expect(screen.getByText('肩部拉伸（左）')).toBeTruthy();
+    expect(screen.getByText('肩部拉伸（右）')).toBeTruthy();
+    expect(screen.getByText('朗读：左侧肩部拉伸')).toBeTruthy();
+    expect(screen.getByText('朗读：右侧肩部拉伸')).toBeTruthy();
+    expect(screen.getByText('已添加 2 个动作（左 + 右）')).toBeTruthy();
+
+    await type('routine-name-input', '分侧流程');
+    await press('routine-save');
+    const saved = await context.services.routines.list();
+    const loaded = await context.services.routines.getWithSteps(saved[0]!.id);
+
+    expect(loaded?.steps.map((step) => step.displayName)).toEqual([
+      '肩部拉伸（左）',
+      '肩部拉伸（右）',
+    ]);
+    expect(loaded?.steps[0]?.side).toBe('left');
+    expect(loaded?.steps[1]?.side).toBe('right');
+    expect(loaded?.steps[0]?.pairGroupId).toBeTruthy();
+    expect(loaded?.steps[0]?.pairGroupId).toBe(loaded?.steps[1]?.pairGroupId);
+
+    context.dispose();
+  });
 });

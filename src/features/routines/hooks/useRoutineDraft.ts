@@ -8,7 +8,7 @@ import {
   STEP_NAME_MAX_LENGTH,
 } from '../../../domain/routine/constants';
 import { findPairMate, updatePairValues, updateSingleSide } from '../../../domain/routine/bilateral';
-import { parseBatchActionsDetailed, buildDraftsFromBatch } from '../services/parseBatchActions';
+import { parseBatchActionsDetailed, buildDraftsForAdd, type AddSideMode } from '../services/parseBatchActions';
 import { draftsFromActions } from '../services/addActionToRoutine';
 import { saveRoutine } from '../services/saveRoutine';
 import { ValidationError } from '../../../shared/errors';
@@ -53,7 +53,7 @@ export interface UseRoutineDraftResult {
   setDefaultDurationSec: (seconds: number) => void;
   setDefaultTransitionSec: (seconds: number) => void;
   /** Parses pasted lines and appends them as ordered steps. Returns added count. */
-  addBatch: (input: string) => number;
+  addBatch: (input: string, sideMode?: AddSideMode) => number;
   /** Appends steps snapshotted from library Actions. Returns added count. */
   addActions: (actions: readonly Action[]) => number;
   updateStep: (
@@ -61,6 +61,13 @@ export interface UseRoutineDraftResult {
     values: Partial<Pick<RoutineStepDraft, 'displayName' | 'speakText' | 'durationSec' | 'transitionSec'>>,
     scope?: StepEditScope,
   ) => void;
+  /**
+   * 批量设置：把当前流程中所有步骤的时长改成同一个值（B2）。
+   *
+   * Returns how many steps were changed — `0` means the draft has no steps yet.
+   * 过渡时长、名称与朗读文本都不动，只改 `durationSec`。
+   */
+  setAllStepDurations: (seconds: number) => number;
   removeStep: (stepId: string) => void;
   duplicateStep: (stepId: string) => void;
   moveStep: (stepId: string, direction: -1 | 1) => void;
@@ -117,6 +124,25 @@ export function useRoutineDraft(options: {
   // ref so draft initialisation still happens exactly once.
   const defaultsRef = useRef(defaults);
   defaultsRef.current = defaults;
+
+  // The draft's own defaults are what 「新增动作的默认时长」 edits (B1). New
+  // steps must inherit them — reading `defaults` (the app-level settings) here
+  // made that control a dead end: the editor showed 60 秒 while every freshly
+  // added step still came out at the settings value.
+  const draftRef = useRef<RoutineDraft | null>(null);
+  draftRef.current = draft;
+
+  const newStepDefaults = useCallback(
+    (): DraftDefaults => ({
+      defaultDurationSec: clampDuration(
+        draftRef.current?.defaultDurationSec ?? defaultsRef.current.defaultDurationSec,
+      ),
+      defaultTransitionSec: clampTransition(
+        draftRef.current?.defaultTransitionSec ?? defaultsRef.current.defaultTransitionSec,
+      ),
+    }),
+    [],
+  );
 
   useEffect(() => {
     let cancelled = false;
@@ -190,22 +216,25 @@ export function useRoutineDraft(options: {
   }, []);
 
   const addBatch = useCallback(
-    (input: string) => {
+    (input: string, sideMode: AddSideMode = 'whole') => {
       const parsed = parseBatchActionsDetailed(input);
       if (parsed.names.length === 0) {
         return 0;
       }
+      const inherited = newStepDefaults();
       mutateSteps((steps) => {
-        const created = buildDraftsFromBatch(parsed.names, {
-          defaultDurationSec: clampDuration(defaultsRef.current.defaultDurationSec),
-          defaultTransitionSec: clampTransition(defaultsRef.current.defaultTransitionSec),
+        const created = buildDraftsForAdd(parsed.names, {
+          defaultDurationSec: inherited.defaultDurationSec,
+          defaultTransitionSec: inherited.defaultTransitionSec,
+          sideMode,
           generateId: services.generateId,
         });
         return [...steps, ...created];
       });
-      return parsed.names.length;
+      // Deterministic count: 单侧 always expands one name into two steps.
+      return sideMode === 'side' ? parsed.names.length * 2 : parsed.names.length;
     },
-    [mutateSteps, services],
+    [mutateSteps, services, newStepDefaults],
   );
 
   const addActions = useCallback(
@@ -213,15 +242,16 @@ export function useRoutineDraft(options: {
       if (actions.length === 0) {
         return 0;
       }
+      const inherited = newStepDefaults();
       const created = draftsFromActions(actions, {
-        transitionSec: clampTransition(defaultsRef.current.defaultTransitionSec),
-        fallbackDurationSec: clampDuration(defaultsRef.current.defaultDurationSec),
+        transitionSec: inherited.defaultTransitionSec,
+        fallbackDurationSec: inherited.defaultDurationSec,
         generateId: services.generateId,
       });
       mutateSteps((steps) => [...steps, ...created]);
       return created.length;
     },
-    [mutateSteps, services],
+    [mutateSteps, services, newStepDefaults],
   );
 
   const updateStep = useCallback<UseRoutineDraftResult['updateStep']>(
@@ -253,6 +283,26 @@ export function useRoutineDraft(options: {
       mutateSteps((steps) => steps.filter((step) => step.id !== stepId));
     },
     [mutateSteps],
+  );
+
+  /**
+   * B2 批量改时长：一次把整条流程的 `durationSec` 设成同一个值。
+   *
+   * 只改每一项自己的快照时长，不碰过渡、名称、朗读文本，也不改流程级
+   * 「新增动作默认时长」——那个默认值只对新加入的动作生效，正是用户误以为
+   * 「改了默认就会改所有步骤」的地方。
+   */
+  const setAllStepDurations = useCallback(
+    (seconds: number): number => {
+      const nextDurationSec = clampDuration(seconds);
+      const count = draft?.steps.length ?? 0;
+      if (count === 0) {
+        return 0;
+      }
+      mutateSteps((steps) => steps.map((step) => ({ ...step, durationSec: nextDurationSec })));
+      return count;
+    },
+    [draft, mutateSteps],
   );
 
   const duplicateStep = useCallback(
@@ -356,6 +406,7 @@ export function useRoutineDraft(options: {
     addBatch,
     addActions,
     updateStep,
+    setAllStepDurations,
     removeStep,
     duplicateStep,
     moveStep,

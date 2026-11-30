@@ -2,11 +2,13 @@ import type { RoutineStep } from '../../../domain/routine/RoutineStep';
 import type { ActiveSession } from '../../../domain/session/ActiveSession';
 import { isActive, isPaused } from '../../../domain/session/RunnerState';
 import type { AppSettings } from '../../settings/settingsModel';
+import { normalizeTimeScale } from '../../settings/timeScale';
 import type { MonotonicClock } from '../../../services/clock';
 import type { BootInfoProvider } from '../../../services/runtime/BootInfo';
 import type { ProcessTerminationProvider } from '../../../services/runtime/Termination';
 import { TtsService, type Cue } from '../../../services/tts/ttsService';
 import type { AmbientAudioService } from '../../../services/audio/ambientAudioService';
+import type { MusicService } from '../../../services/music/musicService';
 import {
   advanceRunner,
   applyRunnerControl,
@@ -15,6 +17,7 @@ import {
 } from '../domain/runnerMachine';
 import { buildCues } from './runnerCueCoordinator';
 import { recoverSession } from './sessionRecovery';
+import { rebaseSessionTimeScale } from '../domain/timeScaleRebase';
 import {
   anomalyCodeFromRecoveryReason,
   type CompletionOutcome,
@@ -45,6 +48,8 @@ export interface RunnerSnapshot {
   routineName: string | null;
   /** Presentation time (monotonic). Only changes when the ticker fires. */
   nowElapsedMs: number;
+  /** 「时光流速」 currently applied to the timeline (1× = normal). */
+  timeScale: number;
   errorMessage: string | null;
   /**
    * TASK-021-B4: terminal-archive outcome for the completion screen. Null
@@ -81,6 +86,11 @@ export interface RunnerControllerDeps {
   tts: TtsService;
   /** Countdown background loop, reconciled from the runner state (TASK-011). */
   ambient: AmbientAudioService;
+  /**
+   * Background music playlist (2026-11-30), reconciled from the same state.
+   * Optional so runner tests and non-device targets stay audio-free.
+   */
+  music?: Pick<MusicService, 'sync' | 'stop'>;
   settings: AppSettings;
   /**
    * Optional stats history (TASK-021-B1): discarding a stored session without
@@ -95,6 +105,7 @@ const INITIAL_SNAPSHOT: RunnerSnapshot = {
   steps: [],
   routineName: null,
   nowElapsedMs: 0,
+  timeScale: 1,
   errorMessage: null,
   terminalOutcome: null,
 };
@@ -108,6 +119,10 @@ export class RunnerController {
 
   constructor(deps: RunnerControllerDeps) {
     this.deps = deps;
+    this.snapshot = {
+      ...INITIAL_SNAPSHOT,
+      timeScale: normalizeTimeScale(deps.settings.timeScale),
+    };
   }
 
   subscribe = (listener: () => void): (() => void) => {
@@ -124,10 +139,28 @@ export class RunnerController {
   }
 
   setSettings(settings: AppSettings): void {
+    const previousScale = normalizeTimeScale(this.deps.settings.timeScale);
+    const nextScale = normalizeTimeScale(settings.timeScale);
     this.deps.settings = settings;
+
+    if (previousScale !== nextScale) {
+      const { session } = this.snapshot;
+      if (session && isActive(session.state)) {
+        // A live session keeps its current remaining time: the phase anchor is
+        // rebased instead of restarting, and the change is persisted at once
+        // so a background/restart resumes with the new scale too.
+        const nowElapsedMs = this.deps.monotonic.nowElapsedMs();
+        const rebased = rebaseSessionTimeScale(session, nowElapsedMs, previousScale, nextScale);
+        this.patch({ session: rebased, timeScale: nextScale, nowElapsedMs });
+        void this.persist(rebased);
+      } else {
+        this.patch({ timeScale: nextScale });
+      }
+    }
+
     // "Switch takes effect immediately": reconcile the loop right away, even
     // between ticks, so a settings change is audible at once.
-    this.syncAmbient();
+    this.syncAudio();
   }
 
   /** Load the stored active session and resume it if it is safe to do so. */
@@ -167,6 +200,7 @@ export class RunnerController {
         nowElapsedMs,
         currentBootCount: this.deps.bootInfo.getBootCount(),
         termination: this.deps.termination.getTerminationSignal(),
+        timeScale: normalizeTimeScale(this.deps.settings.timeScale),
       });
 
       if (outcome.kind === 'discarded') {
@@ -195,6 +229,7 @@ export class RunnerController {
         steps: session.snapshot.steps,
         routineName: session.routineName,
         nowElapsedMs,
+        timeScale: normalizeTimeScale(this.deps.settings.timeScale),
       });
       // Conservative termination / API < 30: rebuild the session silently.
       if (autoPlay) {
@@ -213,13 +248,14 @@ export class RunnerController {
   tick(): void {
     const { session, steps } = this.snapshot;
     const nowElapsedMs = this.deps.monotonic.nowElapsedMs();
+    const timeScale = this.currentTimeScale();
 
     if (!session || steps.length === 0) {
       this.patch({ nowElapsedMs });
       return;
     }
 
-    const result = advanceRunner(session, steps, nowElapsedMs);
+    const result = advanceRunner(session, steps, nowElapsedMs, timeScale);
     if (result.session !== session) {
       this.apply(result.session, result.events, nowElapsedMs);
       return;
@@ -228,7 +264,14 @@ export class RunnerController {
     this.patch({ nowElapsedMs });
     // The countdown warning is time-driven, not event-driven (T085).
     this.announceCues(
-      buildCues({ session, steps, events: [], settings: this.deps.settings, nowElapsedMs }),
+      buildCues({
+        session,
+        steps,
+        events: [],
+        settings: this.deps.settings,
+        nowElapsedMs,
+        timeScale,
+      }),
     );
   }
 
@@ -238,7 +281,13 @@ export class RunnerController {
       return;
     }
     const nowElapsedMs = this.deps.monotonic.nowElapsedMs();
-    const result = applyRunnerControl(session, steps, control, nowElapsedMs);
+    const result = applyRunnerControl(
+      session,
+      steps,
+      control,
+      nowElapsedMs,
+      this.currentTimeScale(),
+    );
     this.apply(result.session, result.events, nowElapsedMs);
   }
 
@@ -254,6 +303,8 @@ export class RunnerController {
   dispose(): void {
     this.disposed = true;
     this.deps.ambient.dispose();
+    // Leaving the runner screen must not leave music playing on its own.
+    this.deps.music?.stop();
     this.listeners.clear();
   }
 
@@ -296,8 +347,14 @@ export class RunnerController {
         events,
         settings: this.deps.settings,
         nowElapsedMs: this.deps.monotonic.nowElapsedMs(),
+        timeScale: this.currentTimeScale(),
       }),
     );
+  }
+
+  /** 「时光流速」 in effect; the single place the timeline multiplier is read. */
+  private currentTimeScale(): number {
+    return normalizeTimeScale(this.deps.settings.timeScale);
   }
 
   private announceCues(cues: readonly Cue[]): void {
@@ -325,20 +382,25 @@ export class RunnerController {
   private patch(partial: Partial<RunnerSnapshot>): void {
     const next = { ...this.snapshot, ...partial };
     this.snapshot = next;
-    this.syncAmbient();
+    this.syncAudio();
     for (const listener of this.listeners) {
       listener();
     }
   }
 
   /**
-   * Drive the background loop from the authoritative state. Idempotent, so it
-   * is safe to call on every tick as well as on state/settings changes.
+   * Drive background audio from the authoritative state. Idempotent, so it is
+   * safe to call on every tick as well as on state/settings changes.
+   *
+   * While background music is enabled it takes the audio stage alone: the
+   * synthesized countdown loop is muted so two loops never play at once.
    */
-  private syncAmbient(): void {
+  private syncAudio(): void {
+    const state = this.snapshot.session?.state ?? null;
     this.deps.ambient.sync(
-      this.snapshot.session?.state ?? null,
-      this.deps.settings.ambientSound,
+      state,
+      this.deps.settings.musicEnabled ? 'silent' : this.deps.settings.ambientSound,
     );
+    this.deps.music?.sync(state);
   }
 }

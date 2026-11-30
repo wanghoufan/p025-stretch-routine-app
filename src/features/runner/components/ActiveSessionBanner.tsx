@@ -3,6 +3,7 @@ import type { ActiveSessionSummary } from '../../routines/hooks/useRoutines';
 import { AppButton } from '../../../shared/components/AppButton';
 import { Card } from '../../../shared/components/Layout';
 import { colors, fontSizes, spacing } from '../../../shared/theme';
+import { localizedBuiltinName } from '../../../shared/builtinNames';
 import { useLanguage } from '../../../app/providers/LanguageContext';
 
 export function ActiveSessionBanner({
@@ -14,7 +15,7 @@ export function ActiveSessionBanner({
   onContinue: () => void;
   busy?: boolean;
 }) {
-  const { t } = useLanguage();
+  const { language, t } = useLanguage();
 
   return (
     <View testID="home-active-session-banner">
@@ -28,7 +29,7 @@ export function ActiveSessionBanner({
           accessibilityRole="header"
           testID="home-active-session-name"
         >
-          {session.routineName}
+          {localizedBuiltinName(session.routineName, language)}
         </Text>
         <Text style={styles.meta} maxFontSizeMultiplier={1.5}>
           {t('session.stepCount', { count: session.stepCount })}

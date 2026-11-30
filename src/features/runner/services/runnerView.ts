@@ -34,6 +34,8 @@ export interface RunnerView {
   elapsedMs: number;
   totalMs: number;
   progress: number;
+  /** 「时光流速」 applied to the timeline; 1 means normal speed. */
+  timeScale: number;
 
   /**
    * TASK-021-B4 (HD-6): actual action time settled so far — the same ledger
@@ -58,6 +60,7 @@ export interface RunnerView {
 
 export function deriveRunnerView(snapshot: RunnerSnapshot): RunnerView {
   const { session, steps, nowElapsedMs } = snapshot;
+  const timeScale = snapshot.timeScale;
   const empty: RunnerView = {
     status: snapshot.status,
     routineId: session?.routineId ?? null,
@@ -73,6 +76,7 @@ export function deriveRunnerView(snapshot: RunnerSnapshot): RunnerView {
     elapsedMs: 0,
     totalMs: routineTotalMs(steps),
     progress: 0,
+    timeScale,
     statsActionMs: 0,
     terminalOutcome: null,
     isPaused: false,
@@ -99,12 +103,12 @@ export function deriveRunnerView(snapshot: RunnerSnapshot): RunnerView {
     nextStep: upcomingStep(steps, session),
     transitionTarget: isTransition ? steps[session.currentStepIndex] : undefined,
     finishedStep: isTransition ? previousStep(steps, session) : undefined,
-    remainingMs: remainingMs(session, nowElapsedMs),
-    elapsedMs: routineElapsedMs(session, nowElapsedMs),
-    progress: routineProgress(session, steps, nowElapsedMs),
+    remainingMs: remainingMs(session, nowElapsedMs, timeScale),
+    elapsedMs: routineElapsedMs(session, nowElapsedMs, timeScale),
+    progress: routineProgress(session, steps, nowElapsedMs, timeScale),
     // Pre-upgrade rows are never accounted (V1.3 §3), so gate on eligibility.
     statsActionMs: session.statsEligible
-      ? session.statsTotalStepMs + (isStepPhase ? phaseElapsedMs(session, nowElapsedMs) : 0)
+      ? session.statsTotalStepMs + (isStepPhase ? phaseElapsedMs(session, nowElapsedMs, timeScale) : 0)
       : 0,
     terminalOutcome: snapshot.terminalOutcome,
     isPaused: isPaused(session.state),

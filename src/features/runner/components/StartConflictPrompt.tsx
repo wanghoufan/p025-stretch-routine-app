@@ -2,6 +2,7 @@ import { StyleSheet, View } from 'react-native';
 import { AppButton } from '../../../shared/components/AppButton';
 import { NoticeBanner } from '../../../shared/components/NoticeBanner';
 import { spacing } from '../../../shared/theme';
+import { localizedBuiltinName } from '../../../shared/builtinNames';
 import { useLanguage } from '../../../app/providers/LanguageContext';
 
 export function StartConflictPrompt({
@@ -17,14 +18,14 @@ export function StartConflictPrompt({
   onCancel: () => void;
   busy?: boolean;
 }) {
-  const { t } = useLanguage();
+  const { language, t } = useLanguage();
 
   return (
     <View testID="start-conflict-prompt">
       <NoticeBanner
         tone="warning"
         title={t('conflict.title')}
-        message={t('conflict.message', { name: currentRoutineName })}
+        message={t('conflict.message', { name: localizedBuiltinName(currentRoutineName, language) })}
       />
       <AppButton
         label={t('conflict.continue')}
