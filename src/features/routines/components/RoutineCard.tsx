@@ -32,7 +32,7 @@ export function RoutineCard({
   return (
     <View style={styles.card}>
       <View style={styles.topRow}>
-        <ActionIconTile source={sceneIconFor(scene ?? '')} size={64} />
+        <ActionIconTile source={sceneIconFor(scene ?? '')} size={40} />
         <View style={styles.info}>
         <View style={styles.titleRow}>
           <Text style={styles.name} maxFontSizeMultiplier={1.5} accessibilityRole="header">
@@ -58,21 +58,23 @@ export function RoutineCard({
           </Text>
         ) : null}
         </View>
-      </View>
-      <View style={styles.actions}>
-        <AppButton
-          label={hasActiveSession ? t('common.continue') : t('common.start')}
-          onPress={onStart}
-          accessibilityHint={hasActiveSession ? t('routine.resumeHint') : t('routine.startHint')}
-          testID={`routine-start-${summary.id}`}
-        />
-        <AppButton
-          label={t('routine.detail')}
-          variant="secondary"
-          onPress={onOpen}
-          accessibilityHint={t('routine.openHint')}
-          testID={`routine-open-${summary.id}`}
-        />
+        <View style={styles.actions}>
+          <AppButton
+            label={hasActiveSession ? t('common.continue') : t('common.start')}
+            compact
+            onPress={onStart}
+            accessibilityHint={hasActiveSession ? t('routine.resumeHint') : t('routine.startHint')}
+            testID={`routine-start-${summary.id}`}
+          />
+          <AppButton
+            label={t('routine.detail')}
+            variant="secondary"
+            compact
+            onPress={onOpen}
+            accessibilityHint={t('routine.openHint')}
+            testID={`routine-open-${summary.id}`}
+          />
+        </View>
       </View>
     </View>
   );
@@ -81,20 +83,21 @@ export function RoutineCard({
 const styles = StyleSheet.create({
   card: {
     backgroundColor: colors.surface,
-    borderRadius: radius.lg,
+    borderRadius: radius.md,
     borderWidth: 1,
     borderColor: colors.border,
-    padding: spacing.lg,
-    marginBottom: spacing.md,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: spacing.sm,
+    marginBottom: spacing.sm,
   },
   topRow: {
     flexDirection: 'row',
-    gap: spacing.md,
+    gap: spacing.sm,
     alignItems: 'center',
   },
   info: {
     flex: 1,
-    marginBottom: spacing.md,
+    minWidth: 0,
   },
   titleRow: {
     flexDirection: 'row',
@@ -103,7 +106,7 @@ const styles = StyleSheet.create({
   },
   name: {
     flexShrink: 1,
-    fontSize: 18,
+    fontSize: 15,
     fontWeight: '700',
     color: colors.text,
   },
@@ -117,18 +120,19 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   meta: {
-    marginTop: spacing.xs,
-    fontSize: 14,
+    marginTop: 2,
+    fontSize: 12,
     color: colors.textMuted,
   },
   resumeHint: {
-    marginTop: spacing.xs,
-    fontSize: 14,
+    marginTop: 2,
+    fontSize: 12,
     color: colors.primary,
     fontWeight: '600',
   },
   actions: {
     flexDirection: 'row',
-    gap: spacing.sm,
+    alignItems: 'center',
+    gap: spacing.xs,
   },
 });

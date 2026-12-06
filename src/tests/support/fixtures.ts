@@ -92,13 +92,17 @@ export function createTestAmbientPlayer(): RecordingAmbientPlayer {
 }
 
 export interface RecordingMusicPlayer extends MusicPlayerPort {
-  /** Every started track, in order, with the volume handed to the player. */
+  /** Every playlist load, in order, with the volume handed to the player. */
   plays: { trackId: string; volume: number }[];
   volumes: number[];
   resumes: number;
   pauses: number;
+  nexts: number;
+  previouses: number;
   disposed: boolean;
-  /** Simulate the current song reaching its natural end. */
+  /** Index the native queue currently sits on. */
+  currentIndex(): number;
+  /** Simulate the current song reaching its natural end (native advance). */
   finishCurrent(): void;
   /** Simulate a load/playback failure for the current song. */
   failCurrent(error?: unknown): void;
@@ -106,23 +110,50 @@ export interface RecordingMusicPlayer extends MusicPlayerPort {
 
 /** Music double: records calls, creates no player, touches no native audio. */
 export function createTestMusicPlayer(): RecordingMusicPlayer {
-  let handlers: { onEnded: () => void; onError: (error: unknown) => void } | null = null;
+  let handlers: { onTrackChanged: (index: number) => void; onError: (error: unknown) => void } | null =
+    null;
+  let tracks: readonly MusicTrack[] = [];
+  let index = 0;
+
+  function move(delta: number): void {
+    if (tracks.length === 0) {
+      return;
+    }
+    index = (index + delta + tracks.length) % tracks.length;
+    handlers?.onTrackChanged(index);
+  }
+
   const player: RecordingMusicPlayer = {
     plays: [],
     volumes: [],
     resumes: 0,
     pauses: 0,
+    nexts: 0,
+    previouses: 0,
     disposed: false,
-    play(track, options) {
-      player.plays.push({ trackId: track.id, volume: options.volume });
+    currentIndex() {
+      return index;
+    },
+    load(playlist, startIndex, options) {
+      tracks = playlist;
+      index = startIndex;
+      player.plays.push({ trackId: playlist[startIndex].id, volume: options.volume });
       player.volumes.push(options.volume);
-      handlers = { onEnded: options.onEnded, onError: options.onError };
+      handlers = { onTrackChanged: options.onTrackChanged, onError: options.onError };
     },
     resume() {
       player.resumes += 1;
     },
     pause() {
       player.pauses += 1;
+    },
+    next() {
+      player.nexts += 1;
+      move(1);
+    },
+    previous() {
+      player.previouses += 1;
+      move(-1);
     },
     setVolume(volume) {
       player.volumes.push(volume);
@@ -131,14 +162,10 @@ export function createTestMusicPlayer(): RecordingMusicPlayer {
       player.disposed = true;
     },
     finishCurrent() {
-      const active = handlers;
-      handlers = null;
-      active?.onEnded();
+      move(1);
     },
     failCurrent(error = new Error('test music failure')) {
-      const active = handlers;
-      handlers = null;
-      active?.onError(error);
+      handlers?.onError(error);
     },
   };
   return player;

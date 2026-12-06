@@ -31,6 +31,7 @@ export interface UseRunnerResult {
   view: RunnerView;
   togglePause: () => void;
   addTime: () => void;
+  restartStep: () => void;
   previous: () => void;
   skip: () => void;
   end: () => void;
@@ -120,6 +121,7 @@ export function useRunner(options: UseRunnerOptions = {}): UseRunnerResult {
     view,
     togglePause: useCallback(() => controller.togglePause(), [controller]),
     addTime: useCallback(() => send({ type: 'ADD_TIME' }), [send]),
+    restartStep: useCallback(() => send({ type: 'RESTART_STEP' }), [send]),
     previous: useCallback(() => send({ type: 'PREVIOUS' }), [send]),
     skip: useCallback(() => send({ type: 'SKIP' }), [send]),
     end: useCallback(() => send({ type: 'END' }), [send]),

@@ -7,6 +7,7 @@ import { useLanguage } from '../../../app/providers/LanguageContext';
 import { useSpeech } from '../../../app/providers/SpeechContext';
 import { useMusic } from '../../../app/providers/MusicContext';
 import { clearSeededExamples } from '../../../data/seeds';
+import { BackupSection } from '../BackupSection';
 import { AppButton } from '../../../shared/components/AppButton';
 import { Card, SectionTitle } from '../../../shared/components/Layout';
 import { NoticeBanner } from '../../../shared/components/NoticeBanner';
@@ -542,6 +543,8 @@ export function SettingsScreen() {
           style={styles.clearButton}
         />
       </Card>
+
+      <BackupSection />
 
       <SectionTitle>{t('settings.about')}</SectionTitle>
       <Card>

@@ -12,6 +12,8 @@ export interface AppButtonProps {
   accessibilityHint?: string;
   style?: StyleProp<ViewStyle>;
   testID?: string;
+  /** Smaller footprint for dense rows (Home lists, runner controls). */
+  compact?: boolean;
 }
 
 /** Single accessible button primitive used by every screen (FR-037, FR-038). */
@@ -23,6 +25,7 @@ export function AppButton({
   accessibilityHint,
   style,
   testID,
+  compact = false,
 }: AppButtonProps) {
   return (
     <Pressable
@@ -36,15 +39,23 @@ export function AppButton({
       style={({ pressed }) => [
         styles.base,
         styles[variant],
+        compact ? styles.compact : null,
         pressed && !disabled ? styles.pressed : null,
         disabled ? styles.disabled : null,
         style,
       ]}
     >
       <Text
-        style={[styles.label, variant === 'primary' || variant === 'danger' ? styles.labelOnColor : null]}
+        style={[
+          styles.label,
+          compact ? styles.labelCompact : null,
+          variant === 'primary' || variant === 'danger' ? styles.labelOnColor : null,
+        ]}
         // Long Chinese labels stay readable when the user scales text (FR-040).
         maxFontSizeMultiplier={1.6}
+        numberOfLines={compact ? 1 : undefined}
+        adjustsFontSizeToFit={compact}
+        minimumFontScale={0.85}
       >
         {label}
       </Text>
@@ -84,11 +95,19 @@ const styles = StyleSheet.create({
   disabled: {
     opacity: 0.45,
   },
+  compact: {
+    paddingHorizontal: spacing.sm,
+    paddingVertical: spacing.xs,
+    borderRadius: radius.sm,
+  },
   label: {
     fontSize: 16,
     fontWeight: '600',
     color: colors.text,
     textAlign: 'center',
+  },
+  labelCompact: {
+    fontSize: 14,
   },
   labelOnColor: {
     color: colors.onPrimary,

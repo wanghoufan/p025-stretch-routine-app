@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import { useNavigation } from '../../../app/navigation/NavigationContext';
 import { useServices } from '../../../app/providers/ServicesContext';
 import { useSettings } from '../../../app/providers/SettingsContext';
@@ -7,16 +7,18 @@ import { useLanguage } from '../../../app/providers/LanguageContext';
 import type { TrainingTypeInfo } from '../../../domain/statistics/history';
 import { useSpeech } from '../../../app/providers/SpeechContext';
 import { AppButton } from '../../../shared/components/AppButton';
-import { EmptyState, SectionTitle } from '../../../shared/components/Layout';
+import { EmptyState } from '../../../shared/components/Layout';
 import { NoticeBanner } from '../../../shared/components/NoticeBanner';
 import { Screen } from '../../../shared/components/Screen';
-import { spacing } from '../../../shared/theme';
+import { colors, spacing } from '../../../shared/theme';
 import { ActiveSessionBanner } from '../../runner/components/ActiveSessionBanner';
 import { StartConflictPrompt } from '../../runner/components/StartConflictPrompt';
 import { useStartRoutine } from '../../runner/hooks/useStartRoutine';
 import { RoutineCard } from '../components/RoutineCard';
+import { LastTrainingCard } from '../components/LastTrainingCard';
 import { groupRoutines } from '../services/routineGroups';
 import { useRoutines } from '../hooks/useRoutines';
+import { useLastTraining } from '../hooks/useLastTraining';
 
 export function HomeScreen() {
   const navigation = useNavigation();
@@ -25,6 +27,17 @@ export function HomeScreen() {
   const { settings } = useSettings();
   const { language, t } = useLanguage();
   const { routines, activeSession, loading, error, refresh } = useRoutines(services);
+
+  // 2026-12-06: one-line quick start for the routine trained last time.
+  // A deleted routine has nothing to start, so the card stays hidden.
+  const lastTraining = useLastTraining(services);
+  const lastRoutine = useMemo(
+    () =>
+      lastTraining
+        ? routines.find((routine) => routine.id === lastTraining.routineId) ?? null
+        : null,
+    [lastTraining, routines],
+  );
 
   // Home groups follow the training-type table (TASK-021-F2), so Home and the
   // statistics page always agree. Read failure degrades to "every routine is
@@ -73,6 +86,13 @@ export function HomeScreen() {
     [startFlow],
   );
 
+  const startFresh = useCallback(
+    (routineId: string) => {
+      void startFlow.startFresh(routineId);
+    },
+    [startFlow],
+  );
+
   const continueSession = useCallback(() => {
     void startFlow.resume();
   }, [startFlow]);
@@ -80,23 +100,52 @@ export function HomeScreen() {
   return (
     <Screen
       title={t('home.title')}
+      showTitle={false}
       headerRight={
         <>
           <AppButton
+            label={t('home.newRoutine')}
+            variant="secondary"
+            compact
+            onPress={() => navigation.navigate('RoutineEditor', {})}
+            testID="home-new-routine"
+            style={styles.toolbarButton}
+          />
+          <AppButton
+            label={t('home.historyStats')}
+            variant="secondary"
+            compact
+            onPress={() => navigation.navigate('Stats', undefined)}
+            testID="home-history-stats"
+            style={styles.toolbarButton}
+          />
+          <AppButton
             label={t('home.actionLibrary')}
             variant="secondary"
+            compact
             onPress={() => navigation.navigate('ActionLibrary', undefined)}
             testID="home-action-library"
+            style={styles.toolbarButton}
           />
           <AppButton
             label={t('home.settings')}
             variant="secondary"
+            compact
             onPress={() => navigation.navigate('Settings', undefined)}
             testID="home-settings"
+            style={styles.toolbarButton}
           />
         </>
       }
     >
+      {lastRoutine ? (
+        <LastTrainingCard
+          routineName={lastRoutine.name}
+          busy={startFlow.state.status === 'busy'}
+          onStart={() => startFresh(lastRoutine.id)}
+        />
+      ) : null}
+
       {error ? (
         <NoticeBanner
           tone="error"
@@ -141,21 +190,6 @@ export function HomeScreen() {
         />
       ) : null}
 
-      <AppButton
-        label={t('home.newRoutine')}
-        onPress={() => navigation.navigate('RoutineEditor', {})}
-        testID="home-new-routine"
-        style={styles.newButton}
-      />
-
-      <AppButton
-        label={t('home.historyStats')}
-        variant="secondary"
-        onPress={() => navigation.navigate('Stats', undefined)}
-        testID="home-history-stats"
-        style={styles.statsEntry}
-      />
-
       {loading ? null : routines.length === 0 ? (
         <EmptyState
           title={t('home.noRoutines')}
@@ -165,10 +199,14 @@ export function HomeScreen() {
         />
       ) : (
         <View>
-          <SectionTitle>{t('home.routineCount', { count: routines.length })}</SectionTitle>
+          <Text style={styles.groupCaption} maxFontSizeMultiplier={1.4}>
+            {t('home.routineCount', { count: routines.length })}
+          </Text>
           {routineGroups.map((group) => (
             <View key={group.key} testID={group.key}>
-              <SectionTitle>{`${group.name} (${group.count})`}</SectionTitle>
+              <Text style={styles.groupCaption} maxFontSizeMultiplier={1.4}>
+                {`${group.name} (${group.count})`}
+              </Text>
               {group.routines.map((summary) => (
                 <RoutineCard
                   key={summary.id}
@@ -189,10 +227,14 @@ export function HomeScreen() {
 }
 
 const styles = StyleSheet.create({
-  newButton: {
-    marginTop: spacing.sm,
+  toolbarButton: {
+    flex: 1,
   },
-  statsEntry: {
-    marginTop: spacing.sm,
+  groupCaption: {
+    marginTop: spacing.md,
+    marginBottom: spacing.xs,
+    fontSize: 13,
+    fontWeight: '600',
+    color: colors.textMuted,
   },
 });

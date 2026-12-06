@@ -20,28 +20,33 @@ export function ActiveSessionBanner({
   return (
     <View testID="home-active-session-banner">
       <Card style={styles.card}>
-        <Text style={styles.label} maxFontSizeMultiplier={1.5}>
-          {t('home.sessionActive')}
-        </Text>
-        <Text
-          style={styles.name}
-          maxFontSizeMultiplier={1.5}
-          accessibilityRole="header"
-          testID="home-active-session-name"
-        >
-          {localizedBuiltinName(session.routineName, language)}
-        </Text>
-        <Text style={styles.meta} maxFontSizeMultiplier={1.5}>
-          {t('session.stepCount', { count: session.stepCount })}
-        </Text>
-        <AppButton
-          label={t('session.continue')}
-          onPress={onContinue}
-          disabled={busy}
-          testID="home-continue-session"
-          accessibilityHint={t('session.continue')}
-          style={styles.action}
-        />
+        <View style={styles.row}>
+          <View style={styles.info}>
+            <Text style={styles.label} maxFontSizeMultiplier={1.5} numberOfLines={1}>
+              {t('home.sessionActive')}
+            </Text>
+            <Text
+              style={styles.name}
+              maxFontSizeMultiplier={1.5}
+              numberOfLines={1}
+              accessibilityRole="header"
+              testID="home-active-session-name"
+            >
+              {localizedBuiltinName(session.routineName, language)}
+            </Text>
+            <Text style={styles.meta} maxFontSizeMultiplier={1.5} numberOfLines={1}>
+              {t('session.stepCount', { count: session.stepCount })}
+            </Text>
+          </View>
+          <AppButton
+            label={t('session.continue')}
+            compact
+            onPress={onContinue}
+            disabled={busy}
+            testID="home-continue-session"
+            accessibilityHint={t('session.continue')}
+          />
+        </View>
       </Card>
     </View>
   );
@@ -50,6 +55,17 @@ export function ActiveSessionBanner({
 const styles = StyleSheet.create({
   card: {
     borderColor: colors.primary,
+    paddingVertical: spacing.sm,
+    marginBottom: spacing.sm,
+  },
+  row: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+  },
+  info: {
+    flex: 1,
+    minWidth: 0,
   },
   label: {
     fontSize: fontSizes.meta,
@@ -57,8 +73,8 @@ const styles = StyleSheet.create({
     color: colors.primary,
   },
   name: {
-    marginTop: spacing.xs,
-    fontSize: 18,
+    marginTop: 2,
+    fontSize: 16,
     fontWeight: '700',
     color: colors.text,
   },
@@ -67,7 +83,5 @@ const styles = StyleSheet.create({
     fontSize: fontSizes.meta,
     color: colors.textMuted,
   },
-  action: {
-    marginTop: spacing.md,
-  },
+
 });

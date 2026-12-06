@@ -34,7 +34,7 @@ export function RunnerScreen() {
   const navigation = useNavigation();
   const { ttsError, dismissTtsError } = useSpeech();
   const { language, t } = useLanguage();
-  const { view, togglePause, addTime, previous, skip, end } = useRunner({});
+  const { view, togglePause, previous, restartStep, skip, end } = useRunner({});
 
   const navigatedRef = useRef<'idle' | 'completed' | 'stopped'>('idle');
 
@@ -237,10 +237,10 @@ export function RunnerScreen() {
       <RunnerControls
         isPaused={view.isPaused}
         canGoPrevious={view.canGoPrevious}
-        canAddTime={view.canAddTime}
+        canRestartStep={view.canRestartStep}
         onPrevious={previous}
         onTogglePause={togglePause}
-        onAddTime={addTime}
+        onRestart={restartStep}
         onSkip={skip}
         onEnd={confirmEnd}
       />

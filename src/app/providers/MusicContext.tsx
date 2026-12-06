@@ -60,7 +60,7 @@ export function MusicProvider({
   player?: MusicPlayerPort;
   repository?: MusicLibraryRepository;
 }) {
-  const { settings } = useSettings();
+  const { settings, loading: settingsLoading, update } = useSettings();
   const { tts } = useSpeech();
   const [imported, setImported] = useState<readonly MusicTrack[]>([]);
   const [loading, setLoading] = useState(true);
@@ -69,6 +69,10 @@ export function MusicProvider({
 
   const settingsRef = useRef(settings);
   settingsRef.current = settings;
+
+  // Persisting from inside the service must not capture a stale `update`.
+  const updateRef = useRef(update);
+  updateRef.current = update;
 
   const playlistRef = useRef<readonly MusicTrack[]>(BUILTIN_MUSIC_TRACKS);
   const playlist = useMemo<readonly MusicTrack[]>(
@@ -92,9 +96,26 @@ export function MusicProvider({
         onError: (failure) => {
           setError(failure instanceof Error ? failure.message : String(failure));
         },
+        // Global music memory: remember the song the user is on, so the next
+        // training (or the next app launch) resumes it from its beginning.
+        onTrackChanged: (track) => {
+          if (settingsRef.current.musicLastTrackId === track.id) {
+            return;
+          }
+          void updateRef.current({ musicLastTrackId: track.id });
+        },
       }),
     [player],
   );
+
+  // Put the remembered song back once both the library and the settings are
+  // loaded. The service ignores this while something is already playing.
+  useEffect(() => {
+    if (loading || settingsLoading) {
+      return;
+    }
+    service.restore(settings.musicLastTrackId);
+  }, [loading, settingsLoading, settings.musicLastTrackId, service]);
 
   // Duck the music while the voice channel is talking, restore right after.
   useEffect(() => tts.subscribeSpeaking((speaking) => service.setDucked(speaking)), [tts, service]);

@@ -67,8 +67,8 @@ const styles = StyleSheet.create({
     fontSize: fontSizes.section,
     fontWeight: '700',
     color: colors.text,
-    marginTop: spacing.lg,
-    marginBottom: spacing.sm,
+    marginTop: spacing.md,
+    marginBottom: spacing.xs,
   },
   card: {
     backgroundColor: colors.surface,

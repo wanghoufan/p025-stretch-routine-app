@@ -128,8 +128,8 @@ describe('TASK-011 倒计时背景音', () => {
     expect(player.played.map((entry) => entry.option)).toEqual(['tick', 'tick']);
 
     // Skip past the last step: completion must silence the loop.
-    await press('runner-skip');
-    await press('runner-skip');
+    await press('runner-next');
+    await press('runner-next');
     expect(await screen.findByText('流程完成')).toBeTruthy();
     expect(player.stopCount).toBe(2);
     expect(player.played).toHaveLength(2);
@@ -333,13 +333,6 @@ describe('TASK-011 倒计时背景音', () => {
     advanceTime(context, 6_000);
     expect(speaker.spoken).toEqual(['A，30秒', '还剩十秒']);
     expect(screen.getByTestId('runner-remaining')).toHaveTextContent('0:04');
-    expect(player.played).toHaveLength(1);
-    expect(player.stopCount).toBe(0);
-
-    // +10s does not touch the background loop either.
-    await act(async () => {
-      fireEvent.press(screen.getByTestId('runner-add-time'));
-    });
     expect(player.played).toHaveLength(1);
     expect(player.stopCount).toBe(0);
 

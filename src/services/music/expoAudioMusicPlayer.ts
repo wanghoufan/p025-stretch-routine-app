@@ -1,218 +1,194 @@
+import type { AudioPlaylist, AudioPlaylistStatus } from 'expo-audio';
 import { toMusicSource, type MusicPlayerPort } from './musicPlayer';
 import type { MusicTrack } from './musicTrack';
 
 /**
- * `expo-audio` adapter for background music.
+ * `expo-audio` adapter for background music (rewritten 2026-12-06).
  *
- * One player instance is reused for every song: switching tracks replaces the
- * source. The native module, and therefore the player, is only created on the
- * first `play()` call, so importing this file is harmless in Jest / Node.
+ * Why a native playlist instead of one `AudioPlayer` per song:
+ * the 1.4.1 player swapped the source itself and detected "song finished" with
+ * `didJustFinish` plus a currentTime/duration watchdog. On Android that
+ * combination is fragile — after `STATE_ENDED` the merged status keeps
+ * `playing: true` (the transient pause is suppressed by expo-audio), so the
+ * watchdog never fires, and one lost end event leaves the playlist silent.
  *
- * End-of-track detection is deliberately belt-and-braces (2026-11-30): the
- * native `didJustFinish` status is used when it arrives, and a 1s watchdog
- * also compares `currentTime` with `duration`. A single missed status event
- * must never leave the playlist stopped after one song.
+ * `AudioPlaylist` hands the whole queue to ExoPlayer with REPEAT_MODE_ALL, so
+ * the platform advances (and wraps) the songs on its own. `next()` / `previous()`
+ * are also native, which keeps manual skips and automatic advances consistent.
+ * Both surfaces report the index, so a missed `trackChanged` still gets caught
+ * by the 500 ms `playlistStatusUpdate` stream (belt and braces).
  *
- * The next song is started from a `setTimeout(0)` instead of directly inside
- * the native status callback: replacing the source re-entrantly from the
- * player's own event dispatch is fragile on Android.
+ * The native module is required lazily: importing this file stays harmless in
+ * Jest / Node.
  */
-const END_WATCHDOG_MS = 1000;
-/** Treat "this close to the end" as finished even if no event arrived. */
-const END_TOLERANCE_SEC = 0.4;
-
 export function createExpoAudioMusicPlayer(): MusicPlayerPort {
-  let player: import('expo-audio').AudioPlayer | null = null;
-  let subscription: { remove(): void } | null = null;
-  let handlers: { onEnded: () => void; onError: (error: unknown) => void } | null = null;
-  let token = 0;
-  let paused = false;
-  let startedAt = 0;
-  let watchdog: ReturnType<typeof setInterval> | null = null;
+  let playlist: AudioPlaylist | null = null;
+  let subscriptions: { remove(): void }[] = [];
+  let handlers: { onTrackChanged: (index: number) => void; onError: (error: unknown) => void } | null =
+    null;
+  let sourcesKey = '';
+  let lastIndex = -1;
 
-  function clearWatchdog(): void {
-    if (watchdog !== null) {
-      clearInterval(watchdog);
-      watchdog = null;
+  function clampVolume(value: number): number {
+    if (!Number.isFinite(value)) {
+      return 1;
     }
+    return Math.min(1, Math.max(0, value));
   }
 
-  function finish(activeToken: number): void {
-    const active = handlers;
-    if (!active || activeToken !== token) {
+  function reportIndex(index: number): void {
+    if (!handlers || index < 0 || index === lastIndex) {
       return;
     }
-    handlers = null;
-    clearWatchdog();
-    // Leave the native event callback before swapping the source.
-    setTimeout(() => {
-      if (activeToken === token) {
-        active.onEnded();
-      }
-    }, 0);
+    lastIndex = index;
+    handlers.onTrackChanged(index);
   }
 
-  function startWatchdog(activeToken: number, activePlayer: import('expo-audio').AudioPlayer): void {
-    clearWatchdog();
-    watchdog = setInterval(() => {
-      if (activeToken !== token || handlers === null || paused) {
-        return;
-      }
-      try {
-        const duration = activePlayer.duration;
-        const position = activePlayer.currentTime;
-        if (duration > 0 && position >= duration - END_TOLERANCE_SEC) {
-          finish(activeToken);
-        }
-      } catch {
-        // A released player is handled by dispose(); nothing to advance.
-      }
-    }, END_WATCHDOG_MS);
-  }
-
-  function ensurePlayer(): import('expo-audio').AudioPlayer {
-    if (player) {
-      return player;
+  function reportError(error: unknown): void {
+    const active = handlers;
+    if (!active) {
+      return;
     }
+    // eslint-disable-next-line no-console
+    console.warn('[music] error', error instanceof Error ? error.message : String(error));
+    active.onError(error);
+  }
+
+  function teardown(): void {
+    for (const subscription of subscriptions) {
+      try {
+        subscription.remove();
+      } catch {
+        // The native object may already be released.
+      }
+    }
+    subscriptions = [];
+    if (playlist) {
+      try {
+        playlist.destroy();
+      } catch {
+        // Already released.
+      }
+    }
+    playlist = null;
+    sourcesKey = '';
+    lastIndex = -1;
+  }
+
+  function buildPlaylist(tracks: readonly MusicTrack[], key: string): AudioPlaylist {
+    if (playlist && sourcesKey === key) {
+      return playlist;
+    }
+    teardown();
+
     const Audio = require('expo-audio') as typeof import('expo-audio');
-    player = Audio.createAudioPlayer(null, { keepAudioSessionActive: true });
-    player.loop = false;
+    const created = Audio.createAudioPlaylist({
+      sources: tracks.map(toMusicSource),
+      // ExoPlayer REPEAT_MODE_ALL: a finished song advances; the last wraps.
+      loop: 'all',
+      updateInterval: 500,
+    });
+
+    subscriptions.push(
+      created.addListener('trackChanged', (event) => {
+        reportIndex(event.currentIndex);
+      }),
+    );
+    subscriptions.push(
+      created.addListener('playlistStatusUpdate', (status: AudioPlaylistStatus) => {
+        // Some Android builds only deliver status updates; never rely on a
+        // single event channel for the index.
+        reportIndex(status.currentIndex);
+        const error = (status as AudioPlaylistStatus & { error?: { message?: string } }).error;
+        if (error?.message) {
+          reportError(new Error(`music playback failed: ${error.message}`));
+        }
+      }),
+    );
+
     void Audio.setAudioModeAsync({
       playsInSilentMode: true,
       interruptionMode: 'mixWithOthers',
     }).catch(() => undefined);
 
-    subscription = player.addListener('playbackStatusUpdate', (status) => {
-      if (!handlers || paused) {
-        return;
-      }
-      const activeToken = token;
-
-      // A late end-status from the previous source must not end the new song.
-      const justStarted = Date.now() - startedAt < 600;
-      if (status.didJustFinish && !justStarted) {
-        finish(activeToken);
-        return;
-      }
-      if (typeof status.playbackState === 'string' && status.playbackState.includes('error')) {
-        const active = handlers;
-        handlers = null;
-        clearWatchdog();
-        active?.onError(new Error(`music playback failed: ${status.playbackState}`));
-        return;
-      }
-      // Fallback: some Android builds deliver the final status without the
-      // `didJustFinish` flag. Treat "stopped at the very end" as finished.
-      if (
-        status.isLoaded &&
-        !status.playing &&
-        status.duration > 0 &&
-        status.currentTime >= status.duration - END_TOLERANCE_SEC &&
-        Date.now() - startedAt > 600
-      ) {
-        finish(activeToken);
-      }
-    });
-    return player;
+    playlist = created;
+    sourcesKey = key;
+    return created;
   }
 
   return {
-    play(track: MusicTrack, options) {
-      const activePlayer = ensurePlayer();
-      token += 1;
-      paused = false;
-      startedAt = Date.now();
-      const activeToken = token;
-      handlers = {
-        onEnded: () => {
-          if (activeToken === token) {
-            options.onEnded();
-          }
-        },
-        onError: (error) => {
-          if (activeToken === token) {
-            options.onError(error);
-          }
-        },
-      };
+    load(tracks, startIndex, options) {
+      const key = tracks.map((track) => track.id).join('|');
+      const active = buildPlaylist(tracks, key);
 
+      handlers = { onTrackChanged: options.onTrackChanged, onError: options.onError };
+      lastIndex = startIndex;
       try {
-        activePlayer.replace(toMusicSource(track));
+        active.volume = clampVolume(options.volume);
+        active.loop = 'all';
+        // A fresh load always starts the remembered song from its beginning,
+        // which is exactly the requested "next session resumes that song".
+        if (startIndex > 0) {
+          active.skipTo(startIndex);
+        }
+        // Always restart the remembered song from its beginning, even when the
+        // playlist object is reused and skipTo() lands on the index already
+        // selected (where it would otherwise keep the old playback position).
+        void active.seekTo(0).catch(() => undefined);
+        if (options.autoplay) {
+          active.play();
+        }
       } catch (error) {
-        handlers = null;
-        clearWatchdog();
-        options.onError(error);
-        return;
+        reportError(error);
       }
-
-      activePlayer.loop = false;
-      try {
-        activePlayer.volume = options.volume;
-      } catch {
-        // Volume is best-effort; the song still plays.
-      }
-      try {
-        activePlayer.play();
-      } catch (error) {
-        handlers = null;
-        clearWatchdog();
-        options.onError(error);
-        return;
-      }
-      startWatchdog(activeToken, activePlayer);
     },
 
     resume() {
-      paused = false;
-      if (!player) {
-        return;
-      }
       try {
-        player.play();
+        playlist?.play();
       } catch (error) {
-        handlers?.onError(error);
+        reportError(error);
       }
     },
 
     pause() {
-      paused = true;
-      if (!player) {
-        return;
-      }
       try {
-        player.pause();
+        playlist?.pause();
       } catch {
-        // Releasing the player must not throw at the service.
+        // A released playlist must not throw at the service.
+      }
+    },
+
+    next() {
+      try {
+        playlist?.next();
+      } catch (error) {
+        reportError(error);
+      }
+    },
+
+    previous() {
+      try {
+        playlist?.previous();
+      } catch (error) {
+        reportError(error);
       }
     },
 
     setVolume(volume) {
-      if (!player) {
+      if (!playlist) {
         return;
       }
       try {
-        player.volume = Math.min(1, Math.max(0, volume));
+        playlist.volume = clampVolume(volume);
       } catch {
         // Ignored: the player keeps its previous volume.
       }
     },
 
     dispose() {
-      token += 1;
       handlers = null;
-      paused = false;
-      clearWatchdog();
-      subscription?.remove();
-      subscription = null;
-      if (!player) {
-        return;
-      }
-      try {
-        player.remove();
-      } catch {
-        // Already released.
-      }
-      player = null;
+      teardown();
     },
   };
 }

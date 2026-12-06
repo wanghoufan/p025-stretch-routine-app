@@ -2,7 +2,8 @@
  * Background music track model.
  *
  * Two sources share one playlist shape:
- * - `builtin`  — mp3 shipped inside the APK (Metro asset id);
+ * - `builtin`  — mp3 shipped inside the APK under `assets/music/`, played via
+ *   `asset:///music/<file>` (works offline, no network needed);
  * - `imported` — a file the user picked, copied into the app sandbox (file uri).
  *
  * Imported tracks live in the app's own storage, so they survive an app update
@@ -16,9 +17,9 @@ export interface MusicTrack {
   /** Empty string when the file name carries no " - 歌手" suffix. */
   artist: string;
   source: MusicTrackSource;
-  /** Metro asset id; present for built-in tracks. */
+  /** Legacy Metro asset id; built-in tracks now use `uri` instead. */
   assetId?: number;
-  /** `file://` uri inside the app sandbox; present for imported tracks. */
+  /** `asset:///music/…` for built-in tracks, `file://` for imported tracks. */
   uri?: string;
 }
 
@@ -26,7 +27,7 @@ export interface MusicTrack {
 export const FALLBACK_TRACK_TITLE = '未命名音乐';
 
 export function isPlayableTrack(track: MusicTrack): boolean {
-  return track.source === 'builtin' ? typeof track.assetId === 'number' : Boolean(track.uri);
+  return Boolean(track.uri) || typeof track.assetId === 'number';
 }
 
 /** "歌曲 - 歌手" → title/artist. The last " - " wins. */

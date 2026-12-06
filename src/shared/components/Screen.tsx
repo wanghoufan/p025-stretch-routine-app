@@ -12,12 +12,15 @@ export function Screen({
   children,
   scroll = true,
   headerRight,
+  showTitle = true,
 }: {
   title: string;
   onBack?: () => void;
   children: ReactNode;
   scroll?: boolean;
   headerRight?: ReactNode;
+  /** Home uses a toolbar-only header (no big title taking a whole row). */
+  showTitle?: boolean;
 }) {
   const { t } = useLanguage();
 
@@ -34,10 +37,12 @@ export function Screen({
             style={styles.backButton}
           />
         ) : null}
-        <Text style={styles.title} numberOfLines={1} maxFontSizeMultiplier={1.4} accessibilityRole="header">
-          {title}
-        </Text>
-        <View style={styles.headerRight}>{headerRight}</View>
+        {showTitle ? (
+          <Text style={styles.title} numberOfLines={1} maxFontSizeMultiplier={1.4} accessibilityRole="header">
+            {title}
+          </Text>
+        ) : null}
+        <View style={showTitle ? styles.headerRight : styles.headerRightFull}>{headerRight}</View>
       </View>
       {scroll ? (
         <ScrollView
@@ -79,6 +84,12 @@ const styles = StyleSheet.create({
     color: colors.text,
   },
   headerRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+  },
+  headerRightFull: {
+    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.sm,

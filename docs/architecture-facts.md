@@ -6,7 +6,7 @@
 
 | 产物 | 位置 | 说明 |
 |---|---|---|
-| 原生 APK | `android/app/build/outputs/apk/release/app-release.apk` | Expo SDK 57 + RN 0.86.3 + TS + 本地 SQLite + TTS；包名 `com.stretchroutine.v1`；当前 1.4.1(10)（2026-11-30） |
+| 原生 APK | `android/app/build/outputs/apk/release/app-release.apk` | Expo SDK 57 + RN 0.86.3 + TS + 本地 SQLite + TTS；包名 `com.stretchroutine.v1`；当前 1.4.7(16)（2026-12-06） |
 | PWA | `web/`（原生 ES Modules，无构建） | 部署到 GitHub Pages `wanghoufan/p025-stretch-cues-pwa`，线上 `https://wanghoufan.github.io/p025-stretch-cues-pwa/` |
 
 - **两条链互不包含**：改 `web/` 不会进入 APK；改 `src/` 不会进入 PWA。判断「最新版」必须先确定说的是哪一条。
@@ -73,3 +73,23 @@
 - 音量与开关：设置页「背景音乐」小节 + 运行页 `RunnerMusicControls` 一行内联控制；两者都写同一份全局设置。
 - 优先级：背景音乐开启时「倒计时背景音」不播放（避免两层循环叠音）。
 - 运行页：为容纳音乐控制行改为可滚动，主卡片留白收紧；新增常驻控件必须核对系统导航栏安全区。
+
+## 10. 数据备份 / 迁移与 1.4.2 构建事实（2026-12-03）
+
+- 快照格式：`format: stretch-routine-backup`、`version: 1`；内容 = 流程（含步骤快照）+ 动作 + `training_types` + `app_settings`；不导出 `session_history`（统计不参与迁移）。
+- 导入语义：**只增不删**；先按 id `INSERT OR IGNORE`，再按名称去重（两台设备各自发过 `nextId`，示例流程名字相同但 id 不同，只按 id 会翻倍）；重复导入 0 新增。核心在 `src/services/backup/backupSnapshot.ts`（不依赖原生，可在 Node/Jest 直测）。
+- 落盘：`documentDirectory/backups/stretch-backup-<时间戳>.json`，并把最新导出 uri 交给 `expo-sharing`（57.0.27）分享。
+- **外部目录写入不可用**：`Android/data/<pkg>/files/backups` 用 `new File(external, name).create()` 会抛 `InvalidPermissionException`——expo-file-system 的 `FilePermissionService` 对非内部路径用 `File.canWrite()` 判定，文件尚不存在时恒为 false。要落地到「下载」必须走 SAF（`Directory.pickDirectoryAsync` + `createFile`，content:// 路径直接放行）。
+- 迁移链路（可复用）：源机导出 → SAF/分享取回 JSON → `adb push` 到目标机 `/sdcard/Download/` → 目标机「设置 → 数据备份与迁移 → 导入备份 → 从文件中选择…」；`/sdcard/Android/data/<pkg>` 的 adb pull/push 可用（已在两台验证）。
+- 分享面板实测可用目标：LocalSend（两台手机与 Mac 均已装）、闪电藤、百度网盘；LocalSend 在手机开 VPN 时发现不到 Mac。
+- 构建：`android/gradle/wrapper` 指向 **gradle-9.3.1**（首次需联网下载，曾把构建卡死）；本机固定用 `~/android-toolchain/gradle-8.14.3/bin/gradle assembleRelease`。冷缓存约 28 分钟（先编 Gradle 插件 Kotlin，再打 1356 个资源）；旧 daemon 持锁会报 `buildLogic.lock` 超时，先 `gradle --stop` 再杀残留 daemon。
+- 版本：1.4.2(11)，已覆盖安装 Note 12T Pro 与 OPPO（PLG110）。
+
+## 11. 内置曲库、播放列表与运行页音乐行（1.4.4–1.4.7，2026-12-06）
+
+- 曲库：`android/app/src/main/res/raw/music_track_000..045.mp3`（46 首，约 212MB，`noCompress+=['mp3']` Stored 不压缩）+ `assets/music/catalog.json`；`src/services/music/builtinTracks.ts` 由 `scripts/audio/add-music-folder.mjs` 自动生成，`uri='android.resource://com.stretchroutine.v1/raw/music_track_NNN'`，运行期不联网、飞行模式可播。
+- 加歌：先按 AGENTS.md「踩坑｜内置歌曲先体检再导入」筛掉坏文件，再跑 `node scripts/audio/add-music-folder.mjs "<目录>"`（复制到 res/raw、写 catalog、重生成 registry），最后 `./gradlew clean assembleRelease`。APK 约 335MB，`clean` 全量约 2 分钟。
+- 播放：`expo-audio@57.0.5` 的 `createAudioPlaylist({loop:'all', updateInterval:500})` → ExoPlayer REPEAT_MODE_ALL 负责自动下一首与末首回绕；`next()/previous()` 走原生队列。索引双通道（`trackChanged` + `playlistStatusUpdate.currentIndex`），但**不能只依赖事件**：`MusicService.skip()` 先本地推进索引并 emit（乐观更新），原生回调只作校正。
+- 记忆：`app_settings.musicLastTrackId` 记「上次听到哪首」；`MusicService` 的 `persistReady` 保证首次 start（含冷启动自动恢复会话的 sync）只定位不写记忆，只有真实换歌才落库。
+- 音乐行（1.4.7）：`RunnerMusicControls` 六件固定**单行**——`上首`｜`7 / 46`｜`下首`｜`减`｜`70%`｜`加`。宽度靠「短文案（i18n `runner.musicPrevious/Next/Position`）+ 内边距 8px + 音量键 38px」压到约 430px；OPPO（1080×2354、系统大字号）实测余量约 400px。**不要为挤而拆行**：拆行只改形态、不解决宽度。
+- 状态机：运行页「重来」＝`RESTART_STEP`（`applyRestartStep`：先 `settleCurrentPhase` 结算已跑部分，再 `startStepPhase` 同索引重开），只在 `RUNNING_STEP/PAUSED_STEP` 生效，转场置灰；「快速开始」走 `replaceWith`（旧未完成场先归档再新建）。

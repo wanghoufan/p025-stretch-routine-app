@@ -28,6 +28,11 @@ export interface UseStartRoutineResult {
   state: StartFlowState;
   /** Ask to start `routineId`. May resolve to a conflict instead of starting. */
   start: (routineId: string) => Promise<void>;
+  /**
+   * Always start a brand-new session from the first step, archiving the
+   * unfinished one if there is any (Home 「快速开始」, 2026-12-06).
+   */
+  startFresh: (routineId: string) => Promise<void>;
   /** Conflict choice 1: keep the current session and go to the Runner. */
   continueCurrent: () => Promise<void>;
   /** Conflict choice 2: end the current session and start the requested one. */
@@ -119,6 +124,14 @@ export function useStartRoutine(
     [service, handle],
   );
 
+  const startFresh = useCallback(
+    async (routineId: string) => {
+      setState({ status: 'busy' });
+      handle(await service.replaceWith(routineId), routineId);
+    },
+    [service, handle],
+  );
+
   const continueCurrent = useCallback(async () => {
     setState({ status: 'busy' });
     handle(await service.continueCurrent());
@@ -141,5 +154,14 @@ export function useStartRoutine(
   const cancel = useCallback(() => setState({ status: 'idle' }), []);
   const dismissError = useCallback(() => setState({ status: 'idle' }), []);
 
-  return { state, start, continueCurrent, replaceCurrent, cancel, resume, dismissError };
+  return {
+    state,
+    start,
+    startFresh,
+    continueCurrent,
+    replaceCurrent,
+    cancel,
+    resume,
+    dismissError,
+  };
 }

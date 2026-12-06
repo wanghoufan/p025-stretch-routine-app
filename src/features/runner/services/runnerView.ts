@@ -50,6 +50,8 @@ export interface RunnerView {
   isTransition: boolean;
   canGoPrevious: boolean;
   canAddTime: boolean;
+  /** 「重来」 is available only while an action is on screen (not a transition). */
+  canRestartStep: boolean;
   /** 1-based position for display, e.g. `2 / 5`. */
   stepPosition: number;
   stepCount: number;
@@ -83,6 +85,7 @@ export function deriveRunnerView(snapshot: RunnerSnapshot): RunnerView {
     isTransition: false,
     canGoPrevious: false,
     canAddTime: false,
+    canRestartStep: false,
     stepPosition: 0,
     stepCount: steps.length,
     isFinished: false,
@@ -115,6 +118,7 @@ export function deriveRunnerView(snapshot: RunnerSnapshot): RunnerView {
     isTransition,
     canGoPrevious: session.currentStepIndex > 0,
     canAddTime: isStepPhase,
+    canRestartStep: isStepPhase,
     stepPosition: steps.length === 0 ? 0 : session.currentStepIndex + 1,
     stepCount: steps.length,
     isFinished: session.state === 'COMPLETED',

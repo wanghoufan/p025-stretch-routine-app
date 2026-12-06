@@ -6,24 +6,25 @@ import { createTestSpeaker } from '../support/fixtures';
 import { advanceTime, press } from '../support/interaction';
 
 /**
- * US5 controls through the real UI (T053): pause, resume, +10, previous, skip
- * and end must all act on the authoritative session, not on a visual counter.
+ * US5 controls through the real UI (T053): pause, resume, restart, previous,
+ * next and end must all act on the authoritative session, not on a visual
+ * counter.
  */
 describe('US5 播放控制 (T053)', () => {
   afterEach(() => {
     jest.restoreAllMocks();
   });
 
-  async function startTwoStepRoutine(nowMs?: number) {
+  async function startTwoStepRoutine(nowMs?: number, transitionSec = 0) {
     const context = await createTestContext(nowMs);
     const speaker = createTestSpeaker();
     const seeded = await context.services.routines.create({
       name: '控制测试',
       defaultDurationSec: 10,
-      defaultTransitionSec: 0,
+      defaultTransitionSec: transitionSec,
       steps: [
-        { displayName: 'A', durationSec: 10, transitionSec: 0 },
-        { displayName: 'B', durationSec: 10, transitionSec: 0 },
+        { displayName: 'A', durationSec: 10, transitionSec },
+        { displayName: 'B', durationSec: 10, transitionSec },
       ],
     });
 
@@ -58,16 +59,21 @@ describe('US5 播放控制 (T053)', () => {
     context.dispose();
   });
 
-  it('extends the current step by 10 seconds only', async () => {
+  it('restarts the current action from the full duration', async () => {
     const { context } = await startTwoStepRoutine();
 
-    advanceTime(context, 2_000);
-    expect(screen.getByTestId('runner-remaining')).toHaveTextContent('0:08');
+    advanceTime(context, 4_000);
+    expect(screen.getByTestId('runner-remaining')).toHaveTextContent('0:06');
 
-    await press('runner-add-time');
-    expect(screen.getByTestId('runner-remaining')).toHaveTextContent('0:18');
+    // 「重来」 redoes *this* action only: same step, countdown back to 0:10.
+    await press('runner-restart');
+    expect(screen.getByTestId('runner-current-step')).toHaveTextContent('A');
+    expect(screen.getByTestId('runner-remaining')).toHaveTextContent('0:10');
 
-    // The saved routine is unchanged.
+    advanceTime(context, 3_000);
+    expect(screen.getByTestId('runner-remaining')).toHaveTextContent('0:07');
+
+    // Nothing was written into the saved routine.
     const routines = await context.services.routines.list();
     const loaded = await context.services.routines.getWithSteps(routines[0]!.id);
     expect(loaded?.steps.map((step) => step.durationSec)).toEqual([10, 10]);
@@ -75,13 +81,26 @@ describe('US5 播放控制 (T053)', () => {
     context.dispose();
   });
 
-  it('skips to the next step and finishes when skipping the last one', async () => {
+  it('disables 「重来」 while the transition is on screen', async () => {
+    const { context } = await startTwoStepRoutine(undefined, 2);
+
+    advanceTime(context, 10_000);
+    // The transition phase is on screen (「接着做 …」), not an action.
+    expect(screen.getByTestId('runner-phase')).toHaveTextContent('过渡中 · 接着做 B');
+
+    const restartButton = screen.getByTestId('runner-restart');
+    expect(restartButton.props.accessibilityState?.disabled).toBe(true);
+
+    context.dispose();
+  });
+
+  it('moves to the next step and finishes on the last one', async () => {
     const { context, speaker } = await startTwoStepRoutine();
 
-    await press('runner-skip');
+    await press('runner-next');
     expect(screen.getByTestId('runner-current-step')).toHaveTextContent('B');
 
-    await press('runner-skip');
+    await press('runner-next');
     expect(await screen.findByText('流程完成')).toBeTruthy();
     expect(speaker.spoken).toContain('流程完成');
 
@@ -94,10 +113,6 @@ describe('US5 播放控制 (T053)', () => {
     advanceTime(context, 10_000);
     expect(screen.getByTestId('runner-current-step')).toHaveTextContent('B');
     expect(screen.getByTestId('runner-remaining')).toHaveTextContent('0:10');
-
-    // Extend B, then go back: the extension must not survive the step change.
-    await press('runner-add-time');
-    expect(screen.getByTestId('runner-remaining')).toHaveTextContent('0:20');
 
     await press('runner-previous');
     expect(screen.getByTestId('runner-current-step')).toHaveTextContent('A');

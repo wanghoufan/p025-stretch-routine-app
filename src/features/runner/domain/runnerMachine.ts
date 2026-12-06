@@ -51,6 +51,7 @@ export type RunnerControl =
   | { type: 'PAUSE' }
   | { type: 'RESUME' }
   | { type: 'ADD_TIME'; ms?: number }
+  | { type: 'RESTART_STEP' }
   | { type: 'PREVIOUS' }
   | { type: 'SKIP' }
   | { type: 'END' };
@@ -304,6 +305,41 @@ function applyPrevious(
   };
 }
 
+/**
+ * 「重来」: restart the *current* step from 0:00 at its full saved duration
+ * (2026-12-06). Nothing else moves — same step, same position, same routine.
+ *
+ * The elapsed part already run is settled first (a restarted step already
+ * spent that time, and the user asked for "redo", not "undo"), so the ledger
+ * keeps counting both passes under the same step key. This mirrors
+ * `applyPrevious`, which re-runs a step the same way.
+ */
+function applyRestartStep(
+  session: ActiveSession,
+  steps: readonly RoutineStep[],
+  nowElapsedMs: number,
+  timeScale = 1,
+): RunnerResult {
+  const index = session.currentStepIndex;
+  if (session.state !== 'RUNNING_STEP' && session.state !== 'PAUSED_STEP') {
+    // Transitions never restart: there is no action to redo.
+    return { session, events: [], settled: [] };
+  }
+  const abandoned = settleCurrentPhase(session, nowElapsedMs, timeScale);
+  const next = startStepPhase(abandoned.session, steps, index, {
+    overflowMs: 0,
+    nowElapsedMs,
+    completedPhaseMs: plannedCompletedMsBefore(steps, index),
+    keepPaused: isPaused(session.state),
+    timeScale,
+  });
+  return {
+    session: next,
+    events: [{ type: 'STEP_STARTED', stepIndex: index, suppressed: false }],
+    settled: abandoned.settled ? [abandoned.settled] : [],
+  };
+}
+
 /** Skip/Next: end the current phase now and move on (PLAN §7). */
 function applySkip(
   session: ActiveSession,
@@ -379,6 +415,18 @@ export function applyRunnerControl(
 
     case 'ADD_TIME':
       return { session: applyAddTime(base, nowElapsedMs, control.ms ?? ADD_TIME_MS), events, settled };
+
+    case 'RESTART_STEP': {
+      if (!isActive(base.state)) {
+        return { session: base, events, settled };
+      }
+      const result = applyRestartStep(base, steps, nowElapsedMs, timeScale);
+      return {
+        session: result.session,
+        events: [...events, ...result.events],
+        settled: [...settled, ...result.settled],
+      };
+    }
 
     case 'PREVIOUS': {
       if (!isActive(base.state)) {

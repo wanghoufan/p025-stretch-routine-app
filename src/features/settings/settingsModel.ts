@@ -43,6 +43,12 @@ export interface AppSettings {
   musicEnabled: boolean;
   /** Background music volume 0..1, before ducking. */
   musicVolume: number;
+  /**
+   * Global music memory (2026-12-06): the id of the song the user was last on.
+   * The next training starts from that song (from its beginning). Null until a
+   * song has played once.
+   */
+  musicLastTrackId: string | null;
   /** Optional "5 秒后开始下一个" warning cue. */
   countdownWarningEnabled: boolean;
   countdownWarningSec: number;
@@ -86,6 +92,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   speechVolume: 1,
   musicEnabled: true,
   musicVolume: 0.5,
+  musicLastTrackId: null,
   countdownWarningEnabled: true,
   countdownWarningSec: 5,
   defaultDurationSec: DEFAULT_STEP_DURATION_SEC,
@@ -118,6 +125,10 @@ export function normalizeSettings(input: Partial<AppSettings> = {}): AppSettings
       Math.round(
         clampNumber(input.musicVolume ?? NaN, MUSIC_VOLUME_MIN, MUSIC_VOLUME_MAX, DEFAULT_SETTINGS.musicVolume) * 10,
       ) / 10,
+    musicLastTrackId:
+      typeof input.musicLastTrackId === 'string' && input.musicLastTrackId.length > 0
+        ? input.musicLastTrackId
+        : DEFAULT_SETTINGS.musicLastTrackId,
     countdownWarningEnabled: input.countdownWarningEnabled ?? DEFAULT_SETTINGS.countdownWarningEnabled,
     countdownWarningSec: Math.round(
       clampNumber(
@@ -145,6 +156,7 @@ export function settingsToRecord(settings: AppSettings): Record<string, string> 
     speechVolume: String(settings.speechVolume),
     musicEnabled: String(settings.musicEnabled),
     musicVolume: String(settings.musicVolume),
+    musicLastTrackId: settings.musicLastTrackId ?? '',
     countdownWarningEnabled: String(settings.countdownWarningEnabled),
     countdownWarningSec: String(settings.countdownWarningSec),
     defaultDurationSec: String(settings.defaultDurationSec),
@@ -201,6 +213,9 @@ export function settingsFromRecord(record: Record<string, string>): AppSettings 
   const musicVolume = parseNumber(record.musicVolume);
   if (musicVolume !== undefined) {
     partial.musicVolume = musicVolume;
+  }
+  if (record.musicLastTrackId) {
+    partial.musicLastTrackId = record.musicLastTrackId;
   }
   const countdownWarningSec = parseNumber(record.countdownWarningSec);
   if (countdownWarningSec !== undefined) {

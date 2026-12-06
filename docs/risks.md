@@ -44,3 +44,8 @@
 ## R10 内置商业歌曲的再分发（中）
 
 - 1.4.1 起 APK 内置 5 首商业歌曲 mp3（用户本机文件）。个人自用可接受；一旦公开分发/上架，需先确认版权授权，否则替换为可商用素材。
+
+## R11 内置曲库本体不进 git（高）
+
+- `.gitignore` 忽略整个 `/android/`，46 首（212MB）只存在于本机 `android/app/src/main/res/raw/`；重新 `expo prebuild` 或换机 clone 会丢曲库，包照建但音乐消失。旧 `assets/music/` 的 5 首已随 1.4.4 删除。
+- 缓解：用户音乐源目录 `/Users/zzymima0000/Music/网易云音乐/nmc 转 mp3`（46 首）保留不删；换机/重装 SDK 后按 AGENTS.md 体检规则重跑 `scripts/audio/add-music-folder.mjs` 复原。

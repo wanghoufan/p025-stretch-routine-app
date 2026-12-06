@@ -9,17 +9,21 @@ function track(id: string): MusicTrack {
 
 const PLAYLIST = [track('a'), track('b'), track('c')];
 
-function createService(overrides: {
-  playlist?: readonly MusicTrack[];
-  volume?: number;
-  enabled?: boolean;
-} = {}) {
+function createService(
+  overrides: {
+    playlist?: readonly MusicTrack[];
+    volume?: number;
+    enabled?: boolean;
+    onTrackChanged?: (song: MusicTrack) => void;
+  } = {},
+) {
   const player = createTestMusicPlayer();
   const service = new MusicService({
     player,
     getPlaylist: () => overrides.playlist ?? PLAYLIST,
     getVolume: () => overrides.volume ?? 0.6,
     isEnabled: () => overrides.enabled ?? true,
+    onTrackChanged: overrides.onTrackChanged,
   });
   return { player, service };
 }
@@ -36,15 +40,39 @@ describe('MusicService 背景音乐', () => {
     expect(service.getCurrentTrack()?.id).toBe('a');
   });
 
-  it('loops through the playlist in list order', () => {
+  it('loops through the playlist in list order (native queue advances)', () => {
+    const { player, service } = createService();
+    const seen: string[] = [];
+
+    service.sync('RUNNING_STEP');
+    service.subscribe(() => {
+      seen.push(service.getCurrentTrack()?.id ?? '');
+    });
+    player.finishCurrent();
+    player.finishCurrent();
+    player.finishCurrent();
+
+    expect(seen).toEqual(['b', 'c', 'a']);
+    expect(service.getCurrentTrack()?.id).toBe('a');
+    expect(service.getCurrentIndex()).toBe(0);
+    // Auto-advance is native: no extra load/restart calls.
+    expect(player.plays).toHaveLength(1);
+  });
+
+  it('skips to next / previous song on demand and wraps around', () => {
     const { player, service } = createService();
 
     service.sync('RUNNING_STEP');
-    player.finishCurrent();
-    player.finishCurrent();
-    player.finishCurrent();
-
-    expect(player.plays.map((entry) => entry.trackId)).toEqual(['a', 'b', 'c', 'a']);
+    service.next();
+    expect(service.getCurrentTrack()?.id).toBe('b');
+    service.next();
+    expect(service.getCurrentTrack()?.id).toBe('c');
+    service.next();
+    expect(service.getCurrentTrack()?.id).toBe('a');
+    service.previous();
+    expect(service.getCurrentTrack()?.id).toBe('c');
+    expect(player.nexts).toBe(3);
+    expect(player.previouses).toBe(1);
   });
 
   it('pauses on pause and resumes the same song without restarting it', () => {
@@ -63,18 +91,58 @@ describe('MusicService 背景音乐', () => {
     expect(player.plays).toHaveLength(1);
   });
 
-  it('stops on completion / stop and starts over with the first song next time', () => {
+  it('loads the queue silently when the runner is already paused', () => {
     const { player, service } = createService();
 
-    service.sync('RUNNING_STEP');
-    player.finishCurrent();
-    expect(player.plays.map((entry) => entry.trackId)).toEqual(['a', 'b']);
+    service.sync('PAUSED_STEP');
 
+    expect(player.plays).toEqual([{ trackId: 'a', volume: 0.6 }]);
+    expect(service.getCurrentTrack()?.id).toBe('a');
+    expect(service.isPlaying()).toBe(false);
+    // A paused screen can still switch songs.
+    service.next();
+    expect(service.getCurrentTrack()?.id).toBe('b');
+  });
+
+  it('remembers the song across a finished session and restarts it next time', () => {    const { player, service } = createService();
+
+    service.sync('RUNNING_STEP');
+    player.finishCurrent(); // now on 'b'
     service.sync('COMPLETED');
     expect(player.pauses).toBe(1);
+    // Stop must not reset the position.
+    expect(service.getCurrentTrack()?.id).toBe('b');
 
     service.sync('RUNNING_STEP');
-    expect(player.plays.map((entry) => entry.trackId)).toEqual(['a', 'b', 'a']);
+    expect(player.plays.map((entry) => entry.trackId)).toEqual(['a', 'b']);
+    expect(service.getCurrentTrack()?.id).toBe('b');
+  });
+
+  it('restores the remembered song by id after an app restart', () => {
+    const { player, service } = createService();
+
+    service.restore('c');
+    expect(service.getCurrentTrack()?.id).toBe('c');
+
+    service.sync('RUNNING_STEP');
+    expect(player.plays.map((entry) => entry.trackId)).toEqual(['c']);
+  });
+
+  it('reports real position changes so the app can persist them', () => {
+    const reported: string[] = [];
+    const { player, service } = createService({
+      onTrackChanged: (song) => reported.push(song.id),
+    });
+
+    // The first start only positions the queue (恢复到记住的那首): it must not
+    // be reported, or a launch would overwrite the remembered song with "第 1 首".
+    service.sync('RUNNING_STEP');
+    expect(reported).toEqual([]);
+
+    player.finishCurrent();
+    service.next();
+
+    expect(reported).toEqual(['b', 'c']);
   });
 
   it('plays nothing while the switch is off', () => {
@@ -105,7 +173,8 @@ describe('MusicService 背景音乐', () => {
     service.sync('RUNNING_STEP');
     player.failCurrent();
 
-    expect(player.plays.map((entry) => entry.trackId)).toEqual(['a', 'b']);
+    expect(player.nexts).toBe(1);
+    expect(service.getCurrentTrack()?.id).toBe('b');
     expect(service.getLastError()).toContain('test music failure');
   });
 
@@ -117,11 +186,10 @@ describe('MusicService 背景音乐', () => {
     player.failCurrent();
     player.failCurrent();
 
-    expect(player.plays).toHaveLength(3);
     expect(service.isPlaying()).toBe(false);
   });
 
-  it('restarts when the playing song is removed from the playlist', () => {
+  it('keeps the position when the playing song is removed from the playlist', () => {
     let playlist: readonly MusicTrack[] = PLAYLIST;
     const player = createTestMusicPlayer();
     const service = new MusicService({
@@ -132,9 +200,11 @@ describe('MusicService 背景音乐', () => {
     });
 
     service.sync('RUNNING_STEP');
+    player.finishCurrent(); // 'b'
     playlist = [track('b'), track('c')];
     service.sync('RUNNING_STEP');
 
+    expect(service.getCurrentTrack()?.id).toBe('b');
     expect(player.plays.map((entry) => entry.trackId)).toEqual(['a', 'b']);
   });
 });
